@@ -1,15 +1,12 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useMemo, useId, useRef, useState } from "react";
 import { gooeyToast } from "goey-toast";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { internalAxios } from "@/lib/axios";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
-import { glassShell, GlassPanel, GlassHeader, PRIMARY_BTN } from "@/components/shared/glass-dialog";
-import { ScrollArea } from "@/components/ui/scroll-area";
-import {
-  Select,
+import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";import { glassShell, GlassPanel, GlassHeader, PRIMARY_BTN } from "@/components/shared/glass-dialog";
+import { Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
@@ -17,14 +14,7 @@ import {
 } from "@/components/ui/select";
 import { Stepper } from "@/components/ui/stepper";
 import { Label } from "@/components/ui/label";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+import ImportResultsTable from "@/components/shared/ImportResultsTable";
 import { Badge } from "@/components/ui/badge";
 import { BADGE_TONES } from "@/lib/statusLabels";
 import { Download, CloudUpload as UploadCloud, FileText as FileSpreadsheet } from "reicon-react";
@@ -177,6 +167,67 @@ export default function BulkIssueDialog({ open, onOpenChange, initialCourseId, s
 
   const stepIndex = STEPS.indexOf(step);
 
+  // TanStack column defs for the two verification tables (error cells wrap:
+  // TableCell defaults to whitespace-nowrap, which used to stretch the table
+  // sideways on long error lists).
+  const previewColumns = useMemo(
+    () => [
+      { accessorKey: "line", header: "ردیف" },
+      {
+        accessorKey: "nationalId",
+        header: "کد ملی",
+        cell: ({ getValue }) => (
+          <span dir="ltr">{getValue() || "—"}</span>
+        ),
+      },
+      {
+        accessorKey: "status",
+        header: "اقدام",
+        cell: ({ getValue }) => <RowStatusBadge status={getValue()} />,
+      },
+      {
+        id: "errors",
+        accessorFn: (row) => (row.errors || []).join("، "),
+        header: "خطاها",
+        cell: ({ getValue }) => <ErrorCell value={getValue()} />,
+      },
+    ],
+    []
+  );
+  const resultsColumns = useMemo(
+    () => [
+      { accessorKey: "line", header: "ردیف" },
+      {
+        accessorKey: "nationalId",
+        header: "کد ملی",
+        cell: ({ getValue }) => (
+          <span dir="ltr">{getValue() || "—"}</span>
+        ),
+      },
+      {
+        accessorKey: "status",
+        header: "اقدام",
+        cell: ({ getValue }) => <RowStatusBadge status={getValue()} />,
+      },
+      {
+        accessorKey: "certificateNumber",
+        header: "شماره گواهی",
+        cell: ({ getValue }) => (
+          <span dir="ltr" className="font-mono text-xs">
+            {getValue() || "—"}
+          </span>
+        ),
+      },
+      {
+        id: "errors",
+        accessorFn: (row) => (row.errors || []).join("، "),
+        header: "خطاها",
+        cell: ({ getValue }) => <ErrorCell value={getValue()} />,
+      },
+    ],
+    []
+  );
+
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className={cn(glassShell("lg"),'p-6')}>
@@ -279,82 +330,14 @@ export default function BulkIssueDialog({ open, onOpenChange, initialCourseId, s
         {step === "preview" && preview && (
           <div className="space-y-3 py-2">
             <SummaryBar summary={preview.summary} />
-            <ScrollArea className="max-h-72 rounded-md border">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>ردیف</TableHead>
-                    <TableHead>کد ملی</TableHead>
-                    <TableHead>اقدام</TableHead>
-                    <TableHead>خطاها</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {preview.results.length === 0 ? (
-                    <TableRow>
-                      <TableCell colSpan={4} className="py-8 text-center text-muted-foreground">
-                        نتیجه‌ای برای نمایش نیست
-                      </TableCell>
-                    </TableRow>
-                  ) : (
-                    preview.results.map((r, idx) => (
-                      <TableRow key={idx}>
-                        <TableCell>{r.line}</TableCell>
-                        <TableCell dir="ltr">{r.nationalId || "—"}</TableCell>
-                        <TableCell>
-                          <RowStatusBadge status={r.status} />
-                        </TableCell>
-                        <TableCell className="text-xs text-destructive">
-                          {(r.errors || []).join("، ") || "—"}
-                        </TableCell>
-                      </TableRow>
-                    ))
-                  )}
-                </TableBody>
-              </Table>
-            </ScrollArea>
+            <ImportResultsTable data={preview.results} columns={previewColumns} />
           </div>
         )}
 
         {step === "results" && results && (
           <div className="space-y-3 py-2">
             <SummaryBar summary={results.summary} />
-            <ScrollArea className="max-h-72 rounded-md border">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>ردیف</TableHead>
-                    <TableHead>کد ملی</TableHead>
-                    <TableHead>اقدام</TableHead>
-                    <TableHead>شماره گواهی</TableHead>
-                    <TableHead>خطاها</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {results.results.length === 0 ? (
-                    <TableRow>
-                      <TableCell colSpan={5} className="py-8 text-center text-muted-foreground">
-                        نتیجه‌ای برای نمایش نیست
-                      </TableCell>
-                    </TableRow>
-                  ) : (
-                    results.results.map((r, idx) => (
-                      <TableRow key={idx}>
-                        <TableCell>{r.line}</TableCell>
-                        <TableCell dir="ltr">{r.nationalId || "—"}</TableCell>
-                        <TableCell>
-                          <RowStatusBadge status={r.status} />
-                        </TableCell>
-                        <TableCell dir="ltr" className="font-mono text-xs">{r.certificateNumber || "—"}</TableCell>
-                        <TableCell className="text-xs text-destructive">
-                          {(r.errors || []).join("، ") || "—"}
-                        </TableCell>
-                      </TableRow>
-                    ))
-                  )}
-                </TableBody>
-              </Table>
-            </ScrollArea>
+            <ImportResultsTable data={results.results} columns={resultsColumns} />
             <Button variant="outline" size="sm" className="cursor-pointer" onClick={() => downloadErrors(results)}>
               <Download className="h-4 w-4" /> دانلود گزارش خطاها
             </Button>
@@ -407,6 +390,15 @@ function SummaryBar({ summary = {} }) {
       <Badge className={BADGE_TONES.amber}>رد شده: {summary.skipped ?? 0}</Badge>
       <Badge className={BADGE_TONES.ruby}>خطا: {summary.errors ?? 0}</Badge>
     </div>
+  );
+}
+
+// Long multi-error lists must wrap instead of stretching the row sideways.
+function ErrorCell({ value }) {
+  return (
+    <span className="block max-w-64 whitespace-normal break-words text-xs text-destructive">
+      {value || "—"}
+    </span>
   );
 }
 
