@@ -11,11 +11,17 @@ import { rateLimit } from '@/lib/rateLimit';
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+// Per-IP cap on on-demand renders. Each cache miss boots LibreOffice, so the
+// demo deployment lowers this (VERIFY_RATE_LIMIT=10) to keep a single-CPU box
+// from being stampeded; default stays at 30/min.
+const VERIFY_RATE_LIMIT =
+  Math.max(1, parseInt(process.env.VERIFY_RATE_LIMIT || "30", 10) || 30);
+
 // Public endpoint: resolves a certification id to its stored render-data
 // snapshot and generates the PDF on demand (never persisted). A short-lived
 // in-process cache avoids re-rendering on repeat views.
 export async function GET(request, { params }) {
-  if (!rateLimit(request, { key: "verify", limit: 30, windowMs: 60 * 1000 })) {
+  if (!rateLimit(request, { key: "verify", limit: VERIFY_RATE_LIMIT, windowMs: 60 * 1000 })) {
     return new NextResponse("Too many requests", { status: 429 });
   }
 

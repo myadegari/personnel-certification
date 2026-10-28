@@ -9,6 +9,7 @@ import Link from 'next/link';
 import PasswordInput from "@/components/password-input"
 import { gooeyToast } from 'goey-toast';
 import { Label } from '@/components/ui/label';
+import DemoAccountsCard from '@/components/demo-accounts-card';
 
 export default function LoginPage() {
   const [personnelNumber, setPersonnelNumber] = useState('');
@@ -79,6 +80,7 @@ export default function LoginPage() {
               {isLoading ? 'در حال ورود...' : 'ورود'}
             </Button>
           </form>
+          <DemoAccountsCard onSelectNumber={setPersonnelNumber} />
         </CardContent>
         <CardFooter className="flex flex-col items-center space-y-3 pt-4">
           <div className="text-sm">

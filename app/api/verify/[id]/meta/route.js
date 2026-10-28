@@ -15,7 +15,10 @@ import { rateLimit } from "@/lib/rateLimit";
  * returned for a certificate that cannot be served.
  */
 export async function GET(request, { params }) {
-  if (!rateLimit(request, { key: "verify-meta", limit: 30, windowMs: 60 * 1000 })) {
+  // Same per-IP gate as the PDF route (shared VERIFY_RATE_LIMIT knob).
+  const verifyRateLimit =
+    Math.max(1, parseInt(process.env.VERIFY_RATE_LIMIT || "30", 10) || 30);
+  if (!rateLimit(request, { key: "verify-meta", limit: verifyRateLimit, windowMs: 60 * 1000 })) {
     return NextResponse.json({ error: "تعداد درخواست‌ها بیش از حد مجاز است." }, { status: 429 });
   }
 

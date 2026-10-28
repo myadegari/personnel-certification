@@ -10,6 +10,7 @@
     "lint": "eslint",
     "test": "bun test",
     "seed:superadmin": "bun scripts/seed-superadmin.js",
+    "seed:demo": "bun scripts/seed-demo.js",
     "cert:cleanup": "bun scripts/remove-generated-certificates.js",
     "assign:course-codes": "bun scripts/assign-course-codes.js",
     "cleanup:profile-images": "bun scripts/cleanup-profile-images.js"
