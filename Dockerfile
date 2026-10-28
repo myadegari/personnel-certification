@@ -22,20 +22,40 @@ WORKDIR /app
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
 
-COPY --from=builder --chown=bun:bun /app/package.json ./package.json
-COPY --from=builder --chown=bun:bun /app/node_modules ./node_modules
-COPY --from=builder --chown=bun:bun /app/.next ./.next
+# Standalone output carries server.js plus the traced runtime dependencies,
+# so the image no longer ships the full node_modules tree.
+COPY --from=builder --chown=bun:bun /app/.next/standalone ./
+COPY --from=builder --chown=bun:bun /app/.next/static ./.next/static
 COPY --from=builder --chown=bun:bun /app/public ./public
-COPY --from=builder --chown=bun:bun /app/next.config.mjs ./next.config.mjs
 # Seed/bun scripts import lib/ modules that use the "@/" alias; jsconfig.json
 # is what makes those paths resolve outside the Next.js compiler.
-COPY --from=builder --chown:bun:bun /app/jsconfig.json ./jsconfig.json
+COPY --from=builder --chown=bun:bun /app/package.json ./package.json
+# Scripts reuse lib/ modules (seed-demo, imports) whose imports are bundled
+# into route chunks at runtime, so the standalone trace leaves these packages
+# out. They are copied explicitly so `bun run seed:demo` works in the image.
+COPY --from=builder --chown=bun:bun /app/node_modules/next ./node_modules/next
+COPY --from=builder --chown=bun:bun /app/node_modules/exceljs ./node_modules/exceljs
+COPY --from=builder --chown=bun:bun /app/node_modules/date-fns ./node_modules/date-fns
+COPY --from=builder --chown=bun:bun /app/node_modules/date-fns-jalali ./node_modules/date-fns-jalali
+COPY --from=builder --chown=bun:bun /app/node_modules/clsx ./node_modules/clsx
+COPY --from=builder --chown=bun:bun /app/node_modules/tailwind-merge ./node_modules/tailwind-merge
+COPY --from=builder --chown=bun:bun /app/node_modules/nodemailer ./node_modules/nodemailer
+COPY --from=builder --chown=bun:bun /app/node_modules/react-date-object ./node_modules/react-date-object
+COPY --from=builder --chown=bun:bun /app/node_modules/react-multi-date-picker ./node_modules/react-multi-date-picker
+COPY --from=builder --chown=bun:bun /app/node_modules/react-element-popper ./node_modules/react-element-popper
+COPY --from=builder --chown=bun:bun /app/node_modules/@aws-sdk/s3-request-presigner ./node_modules/@aws-sdk/s3-request-presigner
+COPY --from=builder --chown=bun:bun /app/jsconfig.json ./jsconfig.json
 COPY --from=builder --chown=bun:bun /app/scripts ./scripts
 COPY --from=builder --chown=bun:bun /app/lib ./lib
 COPY --from=builder --chown=bun:bun /app/models ./models
 
 USER bun
 
+ENV PORT=3000 \
+    HOSTNAME=0.0.0.0
+
 EXPOSE 3000
 
-CMD ["bun", "run", "start"]
+# seed:superadmin keeps first-boot admin creation; server.js is the
+# standalone entrypoint (equivalent to `next start`).
+CMD ["sh", "-c", "bun run seed:superadmin && bun server.js"]
