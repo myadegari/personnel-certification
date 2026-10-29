@@ -30,7 +30,12 @@ bun run dev                  # http://localhost:3000
 
 ### Environment variables
 
-See `.env.example`. Highlights:
+See `.env.example`. For the public demo deployment, `.env.demo.example` is the
+complete demo-mode template (demo card, render rate limit, storage signed
+against the public origin); the demo stack in `../demo` reads its own
+`../demo/.env.demo`.
+
+Highlights:
 
 | Variable | Purpose |
 |---|---|
