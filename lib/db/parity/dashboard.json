@@ -1,0 +1,495 @@
+{
+  "base": "http://127.0.0.1:2802",
+  "accounts": {
+    "1000": {
+      "session": {
+        "id": "6ae2d933f6ddc76cbd759bcf",
+        "name": "سمیرا نیک‌رو",
+        "role": "SUPERADMIN",
+        "status": "VERIFIED"
+      },
+      "routes": {
+        "/api/auth/session": {
+          "status": 200,
+          "body": {
+            "user": {
+              "name": "سمیرا نیک‌رو",
+              "email": "demo1000@govahyar.mehyad.ir",
+              "id": "6ae2d933f6ddc76cbd759bcf",
+              "role": "SUPERADMIN",
+              "status": "VERIFIED",
+              "mustChangePassword": false
+            }
+          }
+        },
+        "/api/admin/dashboard": {
+          "status": 200,
+          "body": {
+            "stats": {
+              "userCount": 22,
+              "courseCount": 8,
+              "enrollmentCount": 25,
+              "pendingEnrollments": 6,
+              "certificatesIssued": 17
+            },
+            "timeseries": [
+              {
+                "label": "اردیبهشت ۱۴۰۵",
+                "count": 0
+              },
+              {
+                "label": "خرداد ۱۴۰۵",
+                "count": 0
+              },
+              {
+                "label": "تیر ۱۴۰۵",
+                "count": 0
+              },
+              {
+                "label": "مرداد ۱۴۰۵",
+                "count": 0
+              },
+              {
+                "label": "شهریور ۱۴۰۵",
+                "count": 0
+              },
+              {
+                "label": "مهر ۱۴۰۵",
+                "count": 25
+              }
+            ],
+            "statusBreakdown": [
+              {
+                "name": "رد شده",
+                "value": 2
+              },
+              {
+                "name": "تایید شده",
+                "value": 17
+              },
+              {
+                "name": "در انتظار",
+                "value": 6
+              }
+            ],
+            "topCourses": [
+              {
+                "count": 7,
+                "name": "آموزش ایمنی و بهداشت حرفه‌ای"
+              },
+              {
+                "count": 6,
+                "name": "مدیریت منابع انسانی"
+              },
+              {
+                "count": 5,
+                "name": "آمار و اطلاعات‌رسانی"
+              },
+              {
+                "count": 3,
+                "name": "سلامت اداری و مبارزه با فساد"
+              },
+              {
+                "count": 3,
+                "name": "بانک اطلاعاتی و گزارش‌گیری"
+              }
+            ],
+            "activity": [
+              {
+                "type": "enrollment",
+                "createdAt": "2026-10-29T05:27:16.380Z",
+                "title": "حسین سعیدی",
+                "detail": "ثبت‌نام در «اصول تدوین و تهیه مصوبات»"
+              },
+              {
+                "type": "enrollment",
+                "createdAt": "2026-10-29T05:27:16.378Z",
+                "title": "رضا موسوی",
+                "detail": "ثبت‌نام در «بانک اطلاعاتی و گزارش‌گیری»"
+              },
+              {
+                "type": "enrollment",
+                "createdAt": "2026-10-29T05:27:16.373Z",
+                "title": "فاطمه کریمی",
+                "detail": "ثبت‌نام در «بانک اطلاعاتی و گزارش‌گیری»"
+              },
+              {
+                "type": "enrollment",
+                "createdAt": "2026-10-29T05:27:16.371Z",
+                "title": "علی محمدی",
+                "detail": "ثبت‌نام در «بانک اطلاعاتی و گزارش‌گیری»"
+              },
+              {
+                "type": "enrollment",
+                "createdAt": "2026-10-29T05:27:16.370Z",
+                "title": "پارسا نوری",
+                "detail": "ثبت‌نام در «سلامت اداری و مبارزه با فساد»"
+              },
+              {
+                "type": "enrollment",
+                "createdAt": "2026-10-29T05:27:16.368Z",
+                "title": "شیدا احمدی",
+                "detail": "ثبت‌نام در «سلامت اداری و مبارزه با فساد»"
+              },
+              {
+                "type": "user",
+                "createdAt": "2026-10-29T05:27:15.120Z",
+                "title": "حسین سعیدی",
+                "detail": "کاربر جدید ایجاد شد"
+              },
+              {
+                "type": "user",
+                "createdAt": "2026-10-29T05:27:15.120Z",
+                "title": "رضا موسوی",
+                "detail": "کاربر جدید ایجاد شد"
+              }
+            ]
+          }
+        }
+      }
+    },
+    "2001": {
+      "session": {
+        "id": "6ae2d933f6ddc76cbd759bd2",
+        "name": "کاوه هاشمی",
+        "role": "DEPUTY_HEAD",
+        "status": "VERIFIED"
+      },
+      "routes": {
+        "/api/dashboard/deputy": {
+          "status": 200,
+          "body": {
+            "deputy": {
+              "name": "معاونت پژوهش و فناوری",
+              "number": 1,
+              "units": [
+                "دفتر همکاری‌های پژوهشی",
+                "واحد فناوری اطلاعات"
+              ]
+            },
+            "courses": [
+              {
+                "_id": "6ae2d933f6ddc76cbd759c1e",
+                "name": "دوره‌های تخصصی معاونت پژوهش",
+                "courseCode": "35690",
+                "courseSeq": 3,
+                "date": 1791523635,
+                "enrollmentDeadline": null,
+                "duration": 16,
+                "organizingUnit": "دفتر همکاری‌های پژوهشی",
+                "organizingUnits": [
+                  "دفتر همکاری‌های پژوهشی"
+                ],
+                "organizingUnit2": "",
+                "organizingUnits2": [],
+                "signatory": {
+                  "_id": "6ae2d933f6ddc76cbd759bd5",
+                  "firstName": "محمد",
+                  "lastName": "رضایی",
+                  "deputy": {
+                    "_id": "6ae2d932f6ddc76cbd759bb7",
+                    "name": "معاونت پژوهش و فناوری",
+                    "units": [
+                      "دفتر همکاری‌های پژوهشی",
+                      "واحد فناوری اطلاعات"
+                    ]
+                  }
+                },
+                "signatory2": null,
+                "unitStamp": "6ae2d933f6ddc76cbd759c10",
+                "unitStamp2": null,
+                "visibility": "DEPUTY",
+                "stats": {
+                  "pending": 0,
+                  "approved": 0,
+                  "completed": 0,
+                  "issued": 2
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    "3001": {
+      "session": {
+        "id": "6ae2d933f6ddc76cbd759bd5",
+        "name": "محمد رضایی",
+        "role": "USER",
+        "status": "VERIFIED"
+      },
+      "routes": {
+        "/api/dashboard/signatory": {
+          "status": 200,
+          "body": {
+            "courses": [
+              {
+                "_id": "6ae2d933f6ddc76cbd759c1d",
+                "name": "اصول تدوین و تهیه مصوبات",
+                "courseCode": "90731",
+                "date": 1796707635,
+                "duration": 12,
+                "organizingUnit": "دفتر منابع انسانی",
+                "visibility": "PUBLIC",
+                "role": "primary",
+                "stats": {
+                  "issued": 0
+                }
+              },
+              {
+                "_id": "6ae2d933f6ddc76cbd759c1c",
+                "name": "بانک اطلاعاتی و گزارش‌گیری",
+                "courseCode": "84265",
+                "date": 1795066035,
+                "duration": 20,
+                "organizingUnit": "دفتر آموزش‌های کوتاه‌مدت",
+                "visibility": "PUBLIC",
+                "role": "primary",
+                "stats": {
+                  "issued": 0
+                }
+              },
+              {
+                "_id": "6ae2d933f6ddc76cbd759c1f",
+                "name": "ارتقای شایستگی‌های مدیریتی",
+                "courseCode": "47125",
+                "date": 1792560435,
+                "duration": 24,
+                "organizingUnit": "دفتر آموزش‌های کوتاه‌مدت",
+                "visibility": "DEPUTY",
+                "role": "primary",
+                "stats": {
+                  "issued": 0
+                }
+              },
+              {
+                "_id": "6ae2d933f6ddc76cbd759c1b",
+                "name": "سلامت اداری و مبارزه با فساد",
+                "courseCode": "77518",
+                "date": 1792214835,
+                "duration": 8,
+                "organizingUnit": "دفتر همکاری‌های پژوهشی",
+                "visibility": "PUBLIC",
+                "role": "primary",
+                "stats": {
+                  "issued": 1
+                }
+              },
+              {
+                "_id": "6ae2d933f6ddc76cbd759c1e",
+                "name": "دوره‌های تخصصی معاونت پژوهش",
+                "courseCode": "35690",
+                "date": 1791523635,
+                "duration": 16,
+                "organizingUnit": "دفتر همکاری‌های پژوهشی",
+                "visibility": "DEPUTY",
+                "role": "primary",
+                "stats": {
+                  "issued": 2
+                }
+              },
+              {
+                "_id": "6ae2d933f6ddc76cbd759c1a",
+                "name": "آمار و اطلاعات‌رسانی",
+                "courseCode": "63042",
+                "date": 1790659635,
+                "duration": 12,
+                "organizingUnit": "دفتر منابع انسانی",
+                "visibility": "PUBLIC",
+                "role": "primary",
+                "stats": {
+                  "issued": 5
+                }
+              },
+              {
+                "_id": "6ae2d933f6ddc76cbd759c19",
+                "name": "مدیریت منابع انسانی",
+                "courseCode": "51907",
+                "date": 1789363635,
+                "duration": 24,
+                "organizingUnit": "دفتر آموزش‌های کوتاه‌مدت",
+                "visibility": "PUBLIC",
+                "role": "primary",
+                "stats": {
+                  "issued": 6
+                }
+              },
+              {
+                "_id": "6ae2d933f6ddc76cbd759c18",
+                "name": "آموزش ایمنی و بهداشت حرفه‌ای",
+                "courseCode": "48213",
+                "date": 1787722035,
+                "duration": 16,
+                "organizingUnit": "دفتر همکاری‌های پژوهشی",
+                "visibility": "PUBLIC",
+                "role": "primary",
+                "stats": {
+                  "issued": 9
+                }
+              }
+            ]
+          }
+        },
+        "/api/dashboard/signatory/certificates": {
+          "status": 200,
+          "body": {
+            "certificates": [
+              {
+                "enrollmentId": "6ae2d934f6ddc76cbd759c8f",
+                "guestId": null,
+                "isGuest": false,
+                "fullName": "سارا توکلی",
+                "nationalId": "0124568025",
+                "courseId": "6ae2d933f6ddc76cbd759c19",
+                "courseName": "مدیریت منابع انسانی",
+                "courseSeq": 1,
+                "certificateUniqueId": "40502010003",
+                "certificateUrl": "/verify/6ae2d934f6ddc76cbd759c8f",
+                "issuedAt": "1405/08/07"
+              },
+              {
+                "enrollmentId": "6ae2d934f6ddc76cbd759ceb",
+                "guestId": null,
+                "isGuest": false,
+                "fullName": "مجید مرادی",
+                "nationalId": "0124568051",
+                "courseId": "6ae2d933f6ddc76cbd759c1b",
+                "courseName": "سلامت اداری و مبارزه با فساد",
+                "courseSeq": 2,
+                "certificateUniqueId": "40501020007",
+                "certificateUrl": "/verify/6ae2d934f6ddc76cbd759ceb",
+                "issuedAt": "1405/08/07"
+              },
+              {
+                "enrollmentId": "6ae2d934f6ddc76cbd759cde",
+                "guestId": null,
+                "isGuest": false,
+                "fullName": "شیدا احمدی",
+                "nationalId": "0124568068",
+                "courseId": "6ae2d933f6ddc76cbd759c1a",
+                "courseName": "آمار و اطلاعات‌رسانی",
+                "courseSeq": 1,
+                "certificateUniqueId": "40503010004",
+                "certificateUrl": "/verify/6ae2d934f6ddc76cbd759cde",
+                "issuedAt": "1405/08/07"
+              },
+              {
+                "enrollmentId": "6ae2d934f6ddc76cbd759cd3",
+                "guestId": null,
+                "isGuest": false,
+                "fullName": "مجید مرادی",
+                "nationalId": "0124568051",
+                "courseId": "6ae2d933f6ddc76cbd759c1a",
+                "courseName": "آمار و اطلاعات‌رسانی",
+                "courseSeq": 1,
+                "certificateUniqueId": "40503010003",
+                "certificateUrl": "/verify/6ae2d934f6ddc76cbd759cd3",
+                "issuedAt": "1405/08/07"
+              },
+              {
+                "enrollmentId": "6ae2d934f6ddc76cbd759cc8",
+                "guestId": null,
+                "isGuest": false,
+                "fullName": "فاطمه کریمی",
+                "nationalId": "0124567983",
+                "courseId": "6ae2d933f6ddc76cbd759c1a",
+                "courseName": "آمار و اطلاعات‌رسانی",
+                "courseSeq": 1,
+                "certificateUniqueId": "40503010002",
+                "certificateUrl": "/verify/6ae2d934f6ddc76cbd759cc8",
+                "issuedAt": "1405/08/07"
+              },
+              {
+                "enrollmentId": "6ae2d934f6ddc76cbd759cbb",
+                "guestId": null,
+                "isGuest": false,
+                "fullName": "علی محمدی",
+                "nationalId": "0124567975",
+                "courseId": "6ae2d933f6ddc76cbd759c1a",
+                "courseName": "آمار و اطلاعات‌رسانی",
+                "courseSeq": 1,
+                "certificateUniqueId": "40503010001",
+                "certificateUrl": "/verify/6ae2d934f6ddc76cbd759cbb",
+                "issuedAt": "1405/08/07"
+              },
+              {
+                "enrollmentId": "6ae2d934f6ddc76cbd759cb0",
+                "guestId": null,
+                "isGuest": false,
+                "fullName": "مهسا رضایی",
+                "nationalId": "0124568084",
+                "courseId": "6ae2d933f6ddc76cbd759c19",
+                "courseName": "مدیریت منابع انسانی",
+                "courseSeq": 1,
+                "certificateUniqueId": "40502010006",
+                "certificateUrl": "/verify/6ae2d934f6ddc76cbd759cb0",
+                "issuedAt": "1405/08/07"
+              },
+              {
+                "enrollmentId": "6ae2d934f6ddc76cbd759ca5",
+                "guestId": null,
+                "isGuest": false,
+                "fullName": "نرگس شریفی",
+                "nationalId": "0124568041",
+                "courseId": "6ae2d933f6ddc76cbd759c19",
+                "courseName": "مدیریت منابع انسانی",
+                "courseSeq": 1,
+                "certificateUniqueId": "40502010005",
+                "certificateUrl": "/verify/6ae2d934f6ddc76cbd759ca5",
+                "issuedAt": "1405/08/07"
+              },
+              {
+                "enrollmentId": "6ae2d934f6ddc76cbd759c9a",
+                "guestId": null,
+                "isGuest": false,
+                "fullName": "امیر بهرامی",
+                "nationalId": "0124568033",
+                "courseId": "6ae2d933f6ddc76cbd759c19",
+                "courseName": "مدیریت منابع انسانی",
+                "courseSeq": 1,
+                "certificateUniqueId": "40502010004",
+                "certificateUrl": "/verify/6ae2d934f6ddc76cbd759c9a",
+                "issuedAt": "1405/08/07"
+              },
+              {
+                "enrollmentId": "6ae2d933f6ddc76cbd759c2d",
+                "guestId": null,
+                "isGuest": false,
+                "fullName": "علی محمدی",
+                "nationalId": "0124567975",
+                "courseId": "6ae2d933f6ddc76cbd759c18",
+                "courseName": "آموزش ایمنی و بهداشت حرفه‌ای",
+                "courseSeq": 1,
+                "certificateUniqueId": "40501010001",
+                "certificateUrl": "/verify/6ae2d933f6ddc76cbd759c2d",
+                "issuedAt": "1405/08/07"
+              }
+            ],
+            "pagination": {
+              "total": 23,
+              "page": 1,
+              "pageCount": 3,
+              "limit": 10
+            }
+          }
+        }
+      }
+    },
+    "4001": {
+      "session": {
+        "id": "6ae2d933f6ddc76cbd759bd7",
+        "name": "علی محمدی",
+        "role": "USER",
+        "status": "VERIFIED"
+      },
+      "routes": {
+        "/api/dashboard/stats?startTimestamp=0&endTimestamp=4102444800000": {
+          "status": 200,
+          "body": {
+            "annualHours": 28
+          }
+        }
+      }
+    }
+  }
+}

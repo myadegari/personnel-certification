@@ -4,6 +4,10 @@ import User from "@/models/User";
 import Course from "@/models/Course";
 import Enrollment, { LIVE_ENROLLMENT_FILTER } from "@/models/Enrollment";
 import GuestCertificate from "@/models/GuestCertificate";
+// Side-effect import: the queries below populate "headedDeputy" (and nested
+// deputy fields) by name, which throws MissingSchemaError unless models/Deputy
+// has been registered in this route's server bundle.
+import "@/models/Deputy";
 import { requireVerified } from "@/lib/authGuard";
 import { ROLES } from "@/lib/roles";
 

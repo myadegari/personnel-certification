@@ -1,0 +1,399 @@
+# Gradual migration: mongoose → SQLite
+
+**Status:** design / not started
+**Goal:** move persistence from MongoDB to SQLite **one model at a time**, with every step reversible, without changing the HTTP API or breaking the dashboards.
+
+---
+
+## 1. Why gradual is hard here (read this first)
+
+The obvious plan — "add a repository layer, swap models one by one" — breaks on one detail: **models are joined in the database today, not in application code.**
+
+| Mechanism | Sites | Where |
+|---|---|---|
+| `.populate()` | 31 | 15+ files (courses, dashboards, certificates list, verify meta, user search) |
+| `$lookup` aggregation stages | 2 | `app/api/dashboard/stats/route.js`, `app/api/admin/dashboard/route.js` |
+| cross-model `ref:` fields | 48 | across 10 schemas |
+
+While `Enrollment` lives in SQLite and `Course` still lives in Mongo, no query can join them. So the enabling refactor is:
+
+> **Phase 1 replaces every cross-model join with application-level hydration through repositories.**
+> JS can union two stores; SQL cannot.
+
+After that, each model's cutover is a genuinely local change, and "one at a time" becomes true instead of aspirational.
+
+---
+
+## 2. Measured baseline (the real scope)
+
+Collected from the current `demo` branch:
+
+| Metric | Value |
+|---|---|
+| mongoose models | 10 |
+| files importing mongoose | 29 |
+| query call sites (find / update / create / aggregate / …) | 195 |
+| aggregation pipelines | 12 across 6 files |
+| `.populate()` sites | 31 |
+| `.lean()` / `.select()` uses | 67 |
+| chained `.sort()/.limit()/.skip()` lines | 50 across 23 files |
+| duplicate-key handlers (`err.code === 11000`) | 10 |
+| `ObjectId` / `isValidObjectId` files | 12 |
+| regex queries (`$regex`, `new RegExp`) | 4 |
+| `$in` / `$or` / `$nin` / `$ne` / `$exists` / `$elemMatch` | 22 / 10 / 5 / 3 / 3 / **0** |
+| mongoose pre/post hooks, validators | **0** |
+| transactions (`startSession`, `withTransaction`) | **0** |
+| `$text` / `$where` | **0** |
+
+Call sites per model (drives the phase order):
+
+| Model | Call sites | Notes |
+|---|---|---|
+| `User` | 52 | auth path, roles, last-superadmin invariant |
+| `Enrollment` | 42 | 12 pipelines, every dashboard number |
+| `Course` | 42 | unique `courseCode`, refs Deputy/User/File |
+| `File` | 18 | S3 metadata, shared with the Python service |
+| `GuestCertificate` | 14 | guest issuance |
+| `Deputy` | 11 | master data |
+| `Certificate` | 10 | issued-certificate index |
+| `AuditLog` | 6 | 90-day retention |
+| `Indicator` | 5 | sequence counters, unique `{indicator, number}` |
+| `IndicatorUsage` | 2 | refs Enrollment + GuestCertificate |
+
+Two facts that make this much cheaper than it looks: **no mongoose middleware** (no hidden pre-save hooks to reimplement) and **no transactions** (no multi-statement atomicity contract to preserve).
+
+---
+
+## 3. Runtime driver — verified, not assumed
+
+The Next app in `certificate-system/web:demo` runs on **Bun 1.4.4**; `node` resolves to `/usr/local/bun-node-fallback-bin/node` (Bun's Node shim), so `next start` executes under Bun, and **`bun:sqlite` works in the image today** (verified: created an in-memory DB inside the shipped image).
+
+But a developer machine with real Node on `PATH` will run `next dev` under **Node**, where `bun:sqlite` does not exist. So the driver is a thin two-implementation adapter:
+
+```js
+// lib/db/driver.js
+let openDatabase;
+if (globalThis.Bun && Bun.version) {
+  const { Database } = await import("bun:sqlite");
+  openDatabase = (path) => new Database(path, { create: true });
+} else {
+  const { DatabaseSync } = await import("node:sqlite"); // Node >= 24, or 22.5+ with --experimental-sqlite
+  openDatabase = (path) => new DatabaseSync(path);
+}
+```
+
+Both expose `prepare(sql)` → `{ run, all, get }`, which is the entire surface the repositories need. Nothing above this file knows which runtime it is on.
+
+**Synchronous by design.** SQLite calls block the event loop for microseconds; with 22 users, 23 certificates and indexes in place, that is irrelevant — and it removes a whole class of connection-pool bugs. Repositories stay `async` anyway so call sites don't change shape when they later move.
+
+---
+
+## 4. Target architecture
+
+```
+lib/db/
+  driver.js              # bun:sqlite | node:sqlite adapter (§3)
+  sqlite.js              # singleton connection, PRAGMAs, migration runner
+  mongo.js               # existing lib/dbConnect.js, moved
+  ids.js                 # newId(), isValidId()
+  errors.js              # SQLITE_CONSTRAINT -> mongoose-shaped { code: 11000, keyValue }
+  hydrate.js             # hydrate(rows, { user: users.byIds, course: courses.byIds })
+  query.js               # the small filter compiler (§6)
+  repositories/
+    index.js             # registry: which backend backs which model (SQLITE_MODELS)
+    users.js  courses.js  enrollments.js  files.js  deputies.js
+    certificates.js  guest-certificates.js  audit-logs.js
+    indicators.js  indicator-usage.js
+  migrations/001_init.sql
+  parity/                # fixture + cross-backend assertion suite (§8)
+```
+
+### Repository contract
+
+Two tiers, deliberately:
+
+**Tier 1 — generic CRUD** (covers ~150 of the 195 call sites mechanically):
+
+```js
+findMany(filter, { sort, limit, skip, select })
+findOne(filter, opts)
+findById(id, opts)
+count(filter)
+insert(doc)                  // returns the stored doc
+updateById(id, patch)        // returns the updated doc ({ new: true } semantics)
+updateOne(filter, patch)     // returns { matchedCount, modifiedCount }
+deleteById(id)
+deleteMany(filter)
+```
+
+**Tier 2 — named domain queries** (the 12 pipelines + anything with a join). These are reviewable, testable, and hand-translated to SQL:
+
+```js
+// repositories/enrollments.js
+monthlyCounts({ since })          // dashboard stats: $dateToString + $group
+countByStatus()                   // admin dashboard
+topCourses({ limit })             // $group + $sort + $limit  (no $lookup — see §7)
+groupCountByCourse({ match })     // signatory + deputy dashboards
+```
+
+Rule: **no SQL string is ever passed to a route.** If a route needs a new shape, it gets a named method with a parity test.
+
+### Data conventions
+
+| Mongo | SQLite | Rationale |
+|---|---|---|
+| `_id: ObjectId` | `id TEXT PRIMARY KEY`, 24 hex chars, **time-prefixed** | keeps `isValidObjectId` valid (12 files), keeps `_id` sort ≈ insertion order, keeps API JSON unchanged |
+| `Date` | `INTEGER` epoch ms | exact range comparisons, no timezone ambiguity |
+| `Boolean` | `INTEGER` 0/1 | mapped back in the row mapper |
+| `Number` | `INTEGER` or `REAL` per field | counters must not become `1.0` in JSON |
+| `enum: [...]` | `TEXT CHECK (x IN (...))` | parity with mongoose validation |
+| `Mixed` / `{}` | `TEXT` JSON | `AuditLog.metadata`, snapshots |
+| `[String]`, `[ObjectId]` | `TEXT` JSON array | safe: `$elemMatch` count is **0**, nothing filters into an array |
+| `ref: "User"` | `TEXT` + index | `populate` becomes hydration |
+| `index: true`, `unique: true` | `CREATE INDEX`, `UNIQUE` | |
+| AuditLog 90-day retention | periodic `DELETE WHERE created_at < ?` | no TTL index in SQLite |
+
+ID generator — same shape as an ObjectId, so ordering-based sorts keep working:
+
+```js
+// 4-byte seconds + 16 random hex; lexicographic order == chronological order
+export const newId = () =>
+  Math.floor(Date.now() / 1000).toString(16).padStart(8, "0") +
+  crypto.randomUUID().replace(/-/g, "").slice(0, 16);
+```
+
+### Error compatibility
+
+Ten routes branch on `err.code === 11000` and two read `err.keyValue.courseCode`. Rather than touch ten error handlers, the boundary translates:
+
+```js
+// errors.js — called by every write path
+if (String(err.code).startsWith("SQLITE_CONSTRAINT")) {
+  const m = /UNIQUE constraint failed: (\w+)\.(\w+)/.exec(err.message);
+  if (m) throw Object.assign(new Error("duplicate key"), {
+    code: 11000,
+    keyValue: { [columnToField(repo, m[2])]: m[1] },
+  });
+}
+throw err;
+```
+
+---
+
+## 5. Cutover mechanism — one model at a time, switchable per model
+
+```bash
+SQLITE_MODELS=Indicator,IndicatorUsage,Deputy     # only these read/write SQLite
+```
+
+`repositories/index.js` resolves each model to its backend at call time. Unknown names default to Mongo, so the default deployment is byte-for-byte today's behaviour.
+
+Consequences:
+
+- **Rollback for one model** = delete its name from the env var and restart. Data stays in Mongo, untouched, because Mongo is never written to after a model's cutover — each model switches *reads and writes atomically*, so there is no dual-write and no divergence to reconcile.
+- **Cross-model reads still work** because they go through `hydrate()`, which calls each model's repository — some on SQLite, some on Mongo, in the same request.
+- Data for a newly cut-over model is copied once by `scripts/migrate-collection.js <model>` (idempotent upsert by id, prints row counts before/after).
+
+---
+
+## 6. Query capability the compiler must support
+
+Built from actual usage, so it stays tiny:
+
+```js
+// supported filter keys
+{ field: value }                       // equality
+{ field: { $in: [...] } }              // 22 uses
+{ field: { $nin: [...] } }             // 5
+{ field: { $ne: value } }              // 3
+{ field: { $exists: true } }           // 3
+{ field: { $gte: x, $lte: y } }        // dashboards
+{ $or: [ ... ] }                       // 10
+{ field: { $regex: s, $options: "i" } }// 4 — user/media search
+// options
+{ sort: { createdAt: -1 }, limit, skip, select }
+```
+
+`$regex` is the only subtle one: Persian has no letter case, so `"i"` is a no-op for names; for Latin strings, compare `lower(col) LIKE lower(?)` to keep parity. Never expose `RegExp` objects to the compiler — the 4 call sites pass already-escaped strings (`escapeRegex`), which is what makes LIKE safe here.
+
+---
+
+## 7. The aggregation translations (all 12)
+
+| Mongo | SQL |
+|---|---|
+| `$match: { createdAt: { $gte } }` | `WHERE created_at >= ?` |
+| `$group: { _id: { $dateToString: { format: "%Y-%m" } }, count: { $sum: 1 } }` | `GROUP BY strftime('%Y-%m', created_at/1000, 'unixepoch')` — UTC on both sides |
+| `$group: { _id: "$status", count: { $sum: 1 } }` | `GROUP BY status` |
+| `$group: { _id: "$course" }` + `$sort` + `$limit` | `GROUP BY course_id ORDER BY count DESC LIMIT ?` |
+| `$lookup` + `$unwind` + `$project` | **removed** — returns `{ courseId, count }`, names hydrated in JS (§8) |
+| `$match: { course: { $in: ids }, status: "APPROVED", ...LIVE_ENROLLMENT_FILTER }` | composed `WHERE` with `IN (?,?,…)` |
+| `File.aggregate` in `scripts/dedupe-certificate-files.js` | `GROUP BY key HAVING COUNT(*) > 1` |
+
+**Every `LIMIT` needs a deterministic `ORDER BY`.** Mongo's `$sort` on a non-unique key (`count`) returns ties in arbitrary order — the dashboard snapshot caught exactly that on the first run. SQLite's `GROUP BY`/`ORDER BY` has the same freedom, so every translated ranking carries a unique tiebreaker (`_id`/id) as its last sort key.
+
+`$lookup` + `$unwind` is an **inner** join (`$unwind` drops non-matching rows), so any SQL side that keeps the join must use `JOIN`, not `LEFT JOIN`. Since we're removing it, the rule becomes: no query method may return fields owned by another model.
+
+---
+
+## 8. How "without breaking the dashboards" is actually enforced
+
+The existing suite cannot do it: all 32 tests `mock.module` the models (see `lib/userService.test.js` — it even reimplements mongoose's sync-thenable query so `.select()` chains). They test `lib/` logic, never the database. They will stay green through any query bug.
+
+Three new layers:
+
+**a) Parity suite** — `lib/db/parity/*.test.js`, `bun test`, skipped when `MONGODB_URL` is unset:
+
+1. load a frozen fixture (a dump of `seed:demo` output — 22 users, 23 certificates) into Mongo,
+2. load the same fixture into `:memory:` SQLite via the migrations,
+3. for every repository method: `deepEqual(normalize(mongo), normalize(sqlite))`.
+
+`normalize()` maps `ObjectId` → hex, `Date` → ms, collapses `1`/`1.0`, sorts rows by id. This is the single most valuable artifact of the whole migration — every translated pipeline is proven before it serves a request.
+
+**b) Dashboard snapshot diff** — `scripts/dashboard-snapshot.js` logs in with a demo account, hits `/api/dashboard/*` and `/api/admin/dashboard`, and writes normalized JSON. Run once with `SQLITE_MODELS=` empty (Mongo), once with the migrated models listed, then `diff`. Empty diff = the numbers a human sees are unchanged.
+
+**c) Per-model manual pass** — the routes touching that model, clicked once. For a demo box this is minutes, and it catches what JSON diffs cannot (500s, empty tables, broken pagination).
+
+---
+
+## 9. Phase plan
+
+### Phase 0 — Harness (before touching anything) ✅ done
+- [x] `scripts/fixture-dump.js` — snapshot `seed:demo` data to `lib/db/parity/fixture.json`
+- [x] `lib/db/parity/harness.js` — load fixture into Mongo and into `:memory:` SQLite
+- [x] `scripts/dashboard-snapshot.js` — normalized dashboard JSON
+- [x] record the baseline snapshot on Mongo (`lib/db/parity/dashboard.json`)
+
+**What exists now** (all committed; `fixture.json` is 10 collections / 135 documents from a real `seed:demo` run):
+
+```bash
+# 1. freeze the current database as the parity fixture
+bun run fixture:dump -- --url mongodb://localhost:27017/certification
+
+# 2. prove the fixture loads into both backends (no Mongo needed for the SQLite half)
+bun test lib/db/parity
+
+# 3. capture what the dashboards serve, then diff before/after a cutover
+bun run dashboard:snapshot -- --out /tmp/before.json
+#   ... flip SQLITE_MODELS, restart ...
+bun run dashboard:snapshot -- --out /tmp/after.json --compare /tmp/before.json
+```
+
+`dashboard:snapshot` signs in through the real NextAuth credentials flow for the seeded demo accounts (`1000`, `4001`, `3001`, `2001`), so it exercises the same session/role guards a browser does. It canonicalizes bodies (sorted keys, ids/dates normalized, `expires` and presigned-URL signatures scrubbed) and exits non-zero on any 5xx or on a `--compare` mismatch.
+
+Two defects surfaced on the first run, both fixed:
+
+- `app/api/dashboard/deputy/route.js` 500'd with `MissingSchemaError` — it populates `headedDeputy` without ever registering `models/Deputy`. Fixed with a side-effect import; the route also had to work before its parity check in Phase 9 could mean anything.
+- `app/api/admin/dashboard/route.js` sorted top courses by `{ count: -1 }` with no tiebreaker, so courses sharing a count appeared in a different order on every request. Now `{ count: -1, _id: 1 }` — and the SQL translation must use `ORDER BY count DESC, course_id ASC`, or the snapshots will flap.
+
+### Phase 1 — Repository layer over mongoose, zero behaviour change
+- [ ] `lib/db/repositories/*` — Tier 1 + Tier 2 implemented **against mongoose first**
+- [ ] refactor the 195 call sites to the repository API (mechanical; also kills the 50 chained `.find().sort().lean()` sites — options object instead of chaining)
+- [ ] `hydrate.js` replaces all 31 `.populate()` calls and both `$lookup` stages
+- [ ] done when: no route imports a model directly, dashboard snapshot diff vs baseline is empty, `bun test` green
+
+This phase is the whole risk of the project, and it lands **with Mongo still serving every byte**. If it goes wrong, `git revert` returns to a known-good tree with no data movement involved.
+
+### Phases 2–11 — one model each
+
+Order is chosen by coupling, not size: start where a mistake is cheap, end with the auth path.
+
+| # | Model | Sites | Why here |
+|---|---|---|---|
+| 2 | `Indicator` | 5 | smallest; proves the UNIQUE-constraint translation |
+| 3 | `IndicatorUsage` | 2 | depends on Enrollment/GuestCertificate only by id, no reads |
+| 4 | `Deputy` | 11 | isolated master data |
+| 5 | `Course` | 42 | first big one; unique `courseCode` exercises the `11000` adapter |
+| 6 | `File` | 18 | shared with the Python service (§10) |
+| 7 | `Certificate` | 10 | append-only index |
+| 8 | `GuestCertificate` | 14 | guest issuance path |
+| 9 | `Enrollment` | 42 | **all 12 pipelines**; dashboards proven here |
+| 10 | `AuditLog` | 6 | append-only; retention cleanup script replaces TTL |
+| 11 | `User` | 52 | auth, roles, last-superadmin invariant — last, when the plumbing is boring |
+
+**Definition of done per model** (all six, no exceptions):
+1. Tier 1/2 methods used by its call sites exist and are tested
+2. SQLite implementation + parity tests green
+3. `scripts/migrate-collection.js <model>` copies data, counts match
+4. model added to `SQLITE_MODELS` in staging; dashboard snapshot diff empty
+5. routes touching the model clicked once
+6. rollback rehearsed: remove from `SQLITE_MODELS`, restart, data still in Mongo
+
+### Phase 12 — Decommission
+- [ ] `scripts/seed-demo.js`, `seed-superadmin.js`, maintenance scripts → repositories (28 + ~25 sites)
+- [ ] delete `models/*.js`, `lib/dbConnect.js`, drop `mongoose` from `package.json`
+- [ ] compose: remove `mongo` service, healthcheck, `mongodb_data`, `MONGO_ROOT_*`; add `app_db` volume + `SQLITE_PATH`
+- [ ] `.env.demo.example` / `.env.example`: `MONGODB_URL` → `SQLITE_PATH`
+- [ ] README + demo docs
+
+Image effect: `mongo:8` disappears → **3.28 GB → 2.13 GB** (−35%), and ~250–300 MB of RAM freed on an 814 MB box.
+
+---
+
+## 10. The Python service (`certificate-service`)
+
+Smaller, but it shares data with the web app — `fileId` in Mongo is an `ObjectId` the Next app wrote.
+
+`core/storage.py` uses motor for two collections:
+
+| Collection | Used by | Note |
+|---|---|---|
+| `files` | `get_file_bytes()` — **live `/render` path** via `services/certification_generator.py` | must read what the web app writes |
+| `job_statuses` | `/generate/`, worker | dormant in the demo (no RabbitMQ) |
+
+Design:
+- **same SQLite file** as the web app, mounted at `/data/app.db` in both containers, `PRAGMA journal_mode=WAL` + `PRAGMA busy_timeout=5000` (two processes, same host, one file — fine; never on NFS)
+- `motor`/`pymongo` → stdlib `sqlite3` wrapped in `asyncio.to_thread` (no new dependency)
+- `_as_object_id()` → identity (ids are already 24-hex TEXT)
+- `bulk_sync_redis_to_mongo()` deleted with the Redis code path, or renamed `bulk_sync_redis_to_sqlite` if kept
+- `requirements.txt`: drop `motor`, `pymongo`
+- `MONGODB_URI` → `SQLITE_PATH`
+
+Do this in Phase 6 (alongside `File`), because `files` is the only table both services touch.
+
+---
+
+## 11. Risk register
+
+| Risk | Count | Mitigation |
+|---|---|---|
+| Query chaining breaks `.sort().limit()` | 50 sites / 23 files | options object; mechanical, covered by snapshot diffs |
+| `$lookup` across stores mid-migration | 2 | removed in Phase 1 (hydration) |
+| `populate` across stores | 31 | same |
+| Duplicate-key behaviour changes | 10 handlers | `errors.js` synthesizes `{code:11000, keyValue}` |
+| `isValidObjectId` rejects new ids | 12 files | 24-hex time-prefixed ids |
+| `_id` sort no longer chronological | few | time-prefixed ids |
+| Documents vs plain objects | 2 `.toObject()` | repositories return POJOs; edit those 2 lines |
+| `1.0` vs `1` in JSON | counters | INTEGER columns + normalize() in tests |
+| Regex search semantics | 4 | `lower() LIKE lower(?)`, Persian case is a no-op |
+| Sync DB calls block the loop | — | sub-ms with indexes at this scale; revisit only if a route gets slow |
+| Seed script drift | 53 sites | Phase 12, after all models are proven |
+| Two services writing one file | `files` | WAL + busy_timeout; single-writer-ish by design |
+
+**Explicitly out of scope:** schema redesign, TypeScript conversion, ORM adoption (Drizzle/Prisma), changing the JSON API, and any change to auth/session semantics.
+
+---
+
+## 12. Effort
+
+| Phase | Work | Estimate |
+|---|---|---|
+| 0 | harness + fixture + snapshot | 0.5 day |
+| 1 | repository layer + hydration + 195 call sites | 2–3 days |
+| 2–4 | Indicator, IndicatorUsage, Deputy | 0.5 day |
+| 5–8 | Course, File, Certificate, GuestCertificate | 1.5 days |
+| 9 | Enrollment + 12 pipelines | 1–1.5 days |
+| 10–11 | AuditLog, User | 1 day |
+| 12 | seeds, scripts, compose, docs | 0.5 day |
+| | **total** | **~7–9 focused days** |
+
+Roughly half of it is Phase 1, and Phase 1 delivers value even if you never reach SQLite: a repository layer with cross-backend hydration is exactly what makes future storage changes cheap.
+
+---
+
+## 13. Decision log
+
+- **No ORM.** The app is plain JS; a 40-line query compiler plus hand-written SQL is smaller and more debuggable than adopting a schema toolchain.
+- **No dual-write.** Per-model atomic cutover keeps exactly one writer per row.
+- **Mongoose stays until Phase 12.** Phase 1's repository implementations use mongoose, so the refactor is provable in isolation.
+- **`bun:sqlite` first, `node:sqlite` fallback.** Verified in the shipped image; the adapter covers developer machines running real Node.

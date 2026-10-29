@@ -54,7 +54,11 @@ export async function GET() {
       ]),
       Enrollment.aggregate([
         { $group: { _id: "$course", count: { $sum: 1 } } },
-        { $sort: { count: -1 } },
+        // Tie-break on _id: two courses with the same enrollment count would
+        // otherwise come back in an arbitrary (per-request) order, which makes
+        // the "top courses" list shuffle between refreshes and makes any
+        // before/after snapshot diff flaky.
+        { $sort: { count: -1, _id: 1 } },
         { $limit: 5 },
         {
           $lookup: {
