@@ -43,7 +43,7 @@ import Enrollment from "../models/Enrollment.js";
 import GuestCertificate from "../models/GuestCertificate.js";
 import Certificate from "../models/Certificate.js";
 import { indicatorsRepository } from "../lib/db/repositories/indicators.js";
-import IndicatorUsage from "../models/IndicatorUsage.js";
+import { indicatorUsagesRepository } from "../lib/db/repositories/indicator-usages.js";
 import AuditLog from "../models/AuditLog.js";
 import File from "../models/File.js";
 
@@ -253,7 +253,6 @@ async function main() {
   // Children first so no reference outlives its target.
   await Promise.all([
     AuditLog.deleteMany({}),
-    IndicatorUsage.deleteMany({}),
     Certificate.deleteMany({}),
     GuestCertificate.deleteMany({}),
     Enrollment.deleteMany({}),
@@ -266,6 +265,7 @@ async function main() {
   // Counters go through the repository so the wipe also clears them when the
   // Indicator model is cut over to SQLite (SQLITE_MODELS).
   await (await indicatorsRepository()).clear();
+  await (await indicatorUsagesRepository()).clear();
 
   // --- Deputies -----------------------------------------------------------
   const deputies = await Deputy.create(

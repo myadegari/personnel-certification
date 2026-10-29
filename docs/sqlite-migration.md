@@ -189,6 +189,12 @@ SQLITE_MODELS=Indicator,IndicatorUsage,Deputy     # only these read/write SQLite
 Copy a model's rows across before flipping it: `bun run migrate:model -- --model Indicator`
 (idempotent upsert by id; prints Mongo count vs SQLite rows and refuses on a mismatch).
 
+**Rollback is not lossless.** Removing a model from `SQLITE_MODELS` switches it
+back to the Mongo rows as they were at copy time; anything written while the
+model was cut over lives only in SQLite and is not replayed. On a demo-sized
+dataset the honest recovery is re-seeding; for real data, copy the table back
+(Mongo direction) before flipping.
+
 `repositories/index.js` resolves each model to its backend at call time. Unknown names default to Mongo, so the default deployment is byte-for-byte today's behaviour.
 
 Consequences:
@@ -304,7 +310,7 @@ Order is chosen by coupling, not size: start where a mistake is cheap, end with 
 | # | Model | Sites | Why here |
 |---|---|---|---|
 | 2 | `Indicator` ✅ | 5 | smallest; proves the UNIQUE-constraint translation |
-| 3 | `IndicatorUsage` | 2 | depends on Enrollment/GuestCertificate only by id, no reads |
+| 3 | `IndicatorUsage` ✅ | 2 | depends on Enrollment/GuestCertificate only by id, no reads |
 | 4 | `Deputy` | 11 | isolated master data |
 | 5 | `Course` | 42 | first big one; unique `courseCode` exercises the `11000` adapter |
 | 6 | `File` | 18 | shared with the Python service (§10) |
@@ -314,16 +320,32 @@ Order is chosen by coupling, not size: start where a mistake is cheap, end with 
 | 10 | `AuditLog` | 6 | append-only; retention cleanup script replaces TTL |
 | 11 | `User` | 52 | auth, roles, last-superadmin invariant — last, when the plumbing is boring |
 
-**Indicator slice (done)** — the first model carries the whole pattern end to end:
+**Indicator + IndicatorUsage slice (done)** — the first two models carry the whole pattern end to end:
 
 ```
 lib/db/repositories/indicators.js        mongoIndicators() · sqliteIndicators(db) · indicatorsRepository()
+lib/db/repositories/indicator-usages.js  the issue ledger, same three-part shape
 lib/db/repositories/registry.js          backendFor(model) reads SQLITE_MODELS
 lib/db/sqlite-client.js                  one lazily-opened, migrated connection per process
-lib/db/migrations/001_indicators.sql     the real table (not the Phase 0 derived scaffold)
-lib/db/repositories/indicators.parity.test.js
+lib/db/errors.js                         SQLITE_CONSTRAINT -> { code: 11000, keyValue }
+lib/db/migrations/001_indicators.sql     the real tables (not the Phase 0 derived scaffold)
+lib/db/migrations/002_indicator_usages.sql
+lib/db/repositories/*.parity.test.js     one per model
 scripts/migrate-model.js                 bun run migrate:model -- --model Indicator
 ```
+
+Two traps the ledger's parity tests caught, both worth remembering for every
+model with a `sparse` index or a compound unique key:
+
+- **mongoose `sparse` skips missing fields, not explicit nulls.** Writing
+  `enrollment: null` for a guest certificate puts a value in the index, so the
+  *second* guest certificate dies with E11000 — while SQLite's
+  `WHERE enrollment IS NOT NULL` partial index allows it. The Mongo write must
+  omit the field (`undefined`); SQLite stores NULL. Reads normalise both to
+  `null` so comparisons still line up.
+- **`keyValue` keeps its types.** mongoose reports `keyValue.number` as `1`, so
+  the SQLite translation must not stringify to `"1"` — otherwise any handler
+  comparing `keyValue` sees a different shape per store.
 
 What the contract looks like in SQL rather than `$inc`:
 
