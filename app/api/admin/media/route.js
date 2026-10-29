@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { v4 as uuidv4 } from "uuid";
-import dbConnect from "@/lib/dbConnect";
-import File from "@/models/File";
+import { filesRepository } from "@/lib/db/repositories/files";
 import { requireStaffOrDeputyHead } from "@/lib/authGuard";
 import { ensureBucket, putBuffer, getPresignedUrl } from "@/lib/storage";
 import { uploadValidatedFile } from "@/lib/uploadService";
@@ -23,8 +22,6 @@ export async function GET(request) {
     const limit = Math.min(100, Math.max(1, parseInt(searchParams.get("limit") || "24")));
     const skip = (page - 1) * limit;
 
-    await dbConnect();
-
     const filter = {};
     const bucket = searchParams.get("bucket");
     if (bucket && VALID_BUCKETS.includes(bucket)) filter.bucket = bucket;
@@ -39,9 +36,10 @@ export async function GET(request) {
       filter.$or = [{ originalName: rx }, { title: rx }, { alt: rx }];
     }
 
+    const repository = await filesRepository();
     const [files, total] = await Promise.all([
-      File.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
-      File.countDocuments(filter),
+      repository.find(filter, { sort: { createdAt: -1 }, skip, limit }),
+      repository.count(filter),
     ]);
 
     const referenced = await referencedFileIds(files.map((f) => f._id));

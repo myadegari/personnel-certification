@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
-import dbConnect from "@/lib/dbConnect";
-import AuditLog from "@/models/AuditLog";
+import { auditLogsRepository } from "@/lib/db/repositories/audit-logs";
 import { requireSuperAdmin } from "@/lib/authGuard";
 import { AUDIT_ACTIONS } from "@/lib/audit";
 
@@ -32,11 +31,10 @@ export async function GET(request) {
       if (to) query.createdAt.$lte = new Date(to);
     }
 
-    await dbConnect();
-
+    const repository = await auditLogsRepository();
     const [logs, total] = await Promise.all([
-      AuditLog.find(query).sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
-      AuditLog.countDocuments(query),
+      repository.find(query, { sort: { createdAt: -1 }, skip, limit }),
+      repository.count(query),
     ]);
 
     return NextResponse.json({

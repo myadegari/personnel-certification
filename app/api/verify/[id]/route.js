@@ -1,6 +1,5 @@
 import { NextResponse } from 'next/server';
-import dbConnect from "@/lib/dbConnect";
-import Certificate from "@/models/Certificate";
+import { findByCertificationId } from "@/lib/db/repositories/certificates";
 import { renderCertificatePdf } from "@/lib/certificateRender";
 import {
   getRenderedCertificate,
@@ -26,14 +25,13 @@ export async function GET(request, { params }) {
   }
 
   try {
-    await dbConnect();
     const { id: certificationId } = await params;
 
     if (!certificationId) {
       return new NextResponse("Missing certification ID", { status: 400 });
     }
 
-    const cert = await Certificate.findOne({ certificationId }).lean();
+    const cert = await findByCertificationId(certificationId);
     if (!cert) {
       return new NextResponse("Certificate not found", { status: 404 });
     }

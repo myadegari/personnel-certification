@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import dbConnect from "@/lib/dbConnect";
 import User from "@/models/User";
-import File from "@/models/File";
+import { filesRepository } from "@/lib/db/repositories/files";
 import { requireAdmin } from "@/lib/authGuard";
 import { uploadUserSignature } from "@/lib/signatureUpload";
 import { canManageUser } from "@/lib/roles";
@@ -34,7 +34,7 @@ export async function POST(request, { params }) {
 
     // Assign an existing library media as the signature.
     if (fileId && !file) {
-      const fileRecord = await File.findById(fileId);
+      const fileRecord = await (await filesRepository()).findById(fileId);
       if (!fileRecord) {
         return NextResponse.json({ error: "Selected media not found" }, { status: 404 });
       }

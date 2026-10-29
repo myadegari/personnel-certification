@@ -3,7 +3,7 @@ import { authOptions } from "../api/auth/[...nextauth]/route";
 import dbConnect from "@/lib/dbConnect";
 import Enrollment, { LIVE_ENROLLMENT_FILTER } from "@/models/Enrollment";
 import { coursesRepository } from "@/lib/db/repositories/courses";
-import GuestCertificate from "@/models/GuestCertificate";
+import { guestCertificatesRepository } from "@/lib/db/repositories/guest-certificates";
 import { headers } from "next/headers";
 import { ROLES } from "@/lib/roles";
 import DashboardClient from "@/components/dashboard/DashboardClient";
@@ -73,7 +73,7 @@ async function getSignatorySummary(userId) {
           certificateStatus: "completed",
           ...LIVE_ENROLLMENT_FILTER,
         }),
-        GuestCertificate.countDocuments({
+        (await guestCertificatesRepository()).count({
           course: { $in: courseIds },
           certificateStatus: "completed",
         }),

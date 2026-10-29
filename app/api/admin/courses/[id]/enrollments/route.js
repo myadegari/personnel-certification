@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import dbConnect from '@/lib/dbConnect';
 import Enrollment from '@/models/Enrollment';
-import GuestCertificate from '@/models/GuestCertificate';
+import { guestCertificatesRepository } from '@/lib/db/repositories/guest-certificates';
 import { coursesRepository } from '@/lib/db/repositories/courses';
 import { requireAdmin } from '@/lib/authGuard';
 
@@ -40,9 +40,10 @@ export async function GET(request, { params }) {
     // Certificates issued directly (admin actions / deputy issuance) for
     // persons without an account have no Enrollment; they are merged into the
     // same list so admins can see and download them here.
-    const guests = await GuestCertificate.find({ course: courseId })
-      .sort({ createdAt: -1 })
-      .lean();
+    const guests = await (await guestCertificatesRepository()).find(
+      { course: courseId },
+      { sort: { createdAt: -1 } }
+    );
 
     const guestRows = guests.map((g) => ({
       _id: g._id,

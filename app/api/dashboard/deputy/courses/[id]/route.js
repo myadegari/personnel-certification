@@ -2,9 +2,9 @@ import { NextResponse } from "next/server";
 import mongoose from "mongoose";
 import dbConnect from "@/lib/dbConnect";
 import Enrollment from "@/models/Enrollment";
-import GuestCertificate from "@/models/GuestCertificate";
 import User from "@/models/User";
 import { coursesRepository } from "@/lib/db/repositories/courses";
+import { guestCertificatesRepository } from "@/lib/db/repositories/guest-certificates";
 import { hydrateDeputies } from "@/lib/db/hydrate";
 import { resolveDeputyHead } from "@/lib/deputyAccess";
 import { sanitizeUnits, joinUnits, MAX_COURSE_UNITS } from "@/lib/organizingUnits";
@@ -142,7 +142,7 @@ export async function DELETE(request, { params }) {
 
     const [enrollmentCount, guestCount] = await Promise.all([
       Enrollment.countDocuments({ course: id }),
-      GuestCertificate.countDocuments({ course: id }),
+      (await guestCertificatesRepository()).count({ course: id }),
     ]);
     if (enrollmentCount > 0 || guestCount > 0) {
       return NextResponse.json(

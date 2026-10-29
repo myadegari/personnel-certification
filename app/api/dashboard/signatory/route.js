@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import dbConnect from "@/lib/dbConnect";
 import { coursesRepository } from "@/lib/db/repositories/courses";
 import Enrollment, { LIVE_ENROLLMENT_FILTER } from "@/models/Enrollment";
-import GuestCertificate from "@/models/GuestCertificate";
+import { completedCountsByCourse } from "@/lib/db/repositories/guest-certificates";
 import { requireVerified } from "@/lib/authGuard";
 
 // GET /api/dashboard/signatory
@@ -42,14 +42,13 @@ export async function GET() {
         },
         { $group: { _id: "$course", count: { $sum: 1 } } },
       ]),
-      GuestCertificate.aggregate([
-        { $match: { course: { $in: courseIds }, certificateStatus: "completed" } },
-        { $group: { _id: "$course", count: { $sum: 1 } } },
-      ]),
+      completedCountsByCourse(courseIds),
     ]);
 
     const enrollMap = Object.fromEntries(enrollAgg.map((x) => [String(x._id), x.count]));
-    const guestMap = Object.fromEntries(guestAgg.map((x) => [String(x._id), x.count]));
+    // Completed guest certificates per course, resolved through the repository
+    // (a Map) instead of a $group aggregation.
+    const guestMap = Object.fromEntries(guestAgg);
 
     const coursesData = courses.map((c) => {
       const isPrimary = String(c.signatory || "") === String(me);

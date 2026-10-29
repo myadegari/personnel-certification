@@ -3,7 +3,7 @@ import crypto from "crypto";
 import mongoose from "mongoose";
 import dbConnect from "@/lib/dbConnect";
 import Enrollment from "@/models/Enrollment";
-import GuestCertificate from "@/models/GuestCertificate";
+import { guestCertificatesRepository } from "@/lib/db/repositories/guest-certificates";
 import { recordAuditEvent, AUDIT_ACTIONS, AUDIT_RESOURCE_TYPES } from "@/lib/audit";
 
 export const runtime = "nodejs";
@@ -102,7 +102,7 @@ export async function POST(request) {
 
   // Guest certificate (bulk-issued to persons without an account).
   if (mongoose.Types.ObjectId.isValid(jobId)) {
-    const guestResult = await GuestCertificate.findOneAndUpdate(
+    const guestResult = await (await guestCertificatesRepository()).findOneAndUpdate(
       { _id: jobId, certificateStatus: { $nin: [...TERMINAL] } },
       {
         $set: {

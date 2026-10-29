@@ -3,7 +3,7 @@ import dbConnect from "@/lib/dbConnect";
 import User from "@/models/User";
 import { coursesRepository } from "@/lib/db/repositories/courses";
 import Enrollment, { LIVE_ENROLLMENT_FILTER } from "@/models/Enrollment";
-import GuestCertificate from "@/models/GuestCertificate";
+import { completedCountsByCourse } from "@/lib/db/repositories/guest-certificates";
 import { hydrateDeputies, hydrateUsers } from "@/lib/db/hydrate";
 import { requireVerified } from "@/lib/authGuard";
 import { ROLES } from "@/lib/roles";
@@ -79,17 +79,16 @@ export async function GET() {
           },
           { $group: { _id: "$course", count: { $sum: 1 } } },
         ]),
-        GuestCertificate.aggregate([
-          { $match: { course: { $in: courseIds }, certificateStatus: "completed" } },
-          { $group: { _id: "$course", count: { $sum: 1 } } },
-        ]),
+        completedCountsByCourse(courseIds),
       ]);
 
     const countMap = (arr) => Object.fromEntries(arr.map((x) => [String(x._id), x.count]));
     const pendingMap = countMap(pendingCounts);
     const approvedMap = countMap(approvedCounts);
     const completedMap = countMap(completedCounts);
-    const guestCompletedMap = countMap(guestCompletedCounts);
+    // Completed guest certificates per course, resolved through the repository
+    // (a Map) instead of a $group aggregation.
+    const guestCompletedMap = Object.fromEntries(guestCompletedCounts);
 
     const coursesData = courses.map((c) => {
       const issuedCount =

@@ -2,8 +2,7 @@
 import { NextResponse } from 'next/server';
 import { getServerSession } from "next-auth";
 import { authOptions } from "../../auth/[...nextauth]/route";
-import dbConnect from "@/lib/dbConnect";
-import File from "@/models/File";
+import { filesRepository } from "@/lib/db/repositories/files";
 import { getPresignedUrl, getObjectBuffer } from '@/lib/storage';
 import { isStaffRole } from '@/lib/roles';
 
@@ -15,12 +14,8 @@ export async function GET(request, { params }) {
 
   const { id } = await params;
 
-  await dbConnect();
-
   // Find file and validate ownership
-  const fileRecord = await File.findOne({
-    _id: id
-  });
+  const fileRecord = await (await filesRepository()).findById(id);
 
   if (!fileRecord) {
     return NextResponse.json({ error: "File not found or access denied." }, { status: 404 });

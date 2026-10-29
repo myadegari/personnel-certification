@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
-import dbConnect from "@/lib/dbConnect";
-import File from "@/models/File";
+import { filesRepository } from "@/lib/db/repositories/files";
 import { requireAdmin } from "@/lib/authGuard";
 import { findUsage, deleteMediaRecord, PROTECTED_BUCKETS } from "@/lib/media";
 import { recordAuditEvent, AUDIT_ACTIONS, AUDIT_RESOURCE_TYPES } from "@/lib/audit";
@@ -13,16 +12,20 @@ export async function PATCH(request, { params }) {
   try {
     const { id } = await params;
     const body = await request.json();
-    await dbConnect();
+    const repository = await filesRepository();
 
-    const fileDoc = await File.findById(id);
-    if (!fileDoc) {
+    const existing = await repository.findById(id);
+    if (!existing) {
       return NextResponse.json({ error: "Media not found" }, { status: 404 });
     }
 
-    if (typeof body.title === "string") fileDoc.title = body.title.trim();
-    if (typeof body.alt === "string") fileDoc.alt = body.alt.trim();
-    await fileDoc.save();
+    // Patch only the fields the request actually carried (a POST-style body).
+    const patch = {};
+    if (typeof body.title === "string") patch.title = body.title.trim();
+    if (typeof body.alt === "string") patch.alt = body.alt.trim();
+    const fileDoc = Object.keys(patch).length
+      ? await repository.updateById(id, patch)
+      : existing;
 
     await recordAuditEvent({
       request,
@@ -47,9 +50,7 @@ export async function DELETE(request, { params }) {
 
   try {
     const { id } = await params;
-    await dbConnect();
-
-    const fileDoc = await File.findById(id);
+    const fileDoc = await (await filesRepository()).findById(id);
     if (!fileDoc) {
       return NextResponse.json({ error: "Media not found" }, { status: 404 });
     }

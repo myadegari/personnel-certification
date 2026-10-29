@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
 import { isValidObjectId } from "mongoose";
 import dbConnect from "@/lib/dbConnect";
-import Certificate from "@/models/Certificate";
 import Enrollment from "@/models/Enrollment";
-import GuestCertificate from "@/models/GuestCertificate";
+import { certificatesRepository } from "@/lib/db/repositories/certificates";
+import { guestCertificatesRepository } from "@/lib/db/repositories/guest-certificates";
+import { hydrateCourses } from "@/lib/db/hydrate";
 import { rateLimit } from "@/lib/rateLimit";
 
 /**
@@ -34,7 +35,7 @@ export async function GET(request, { params }) {
     }
 
     // Same gate as the PDF route: a render-data snapshot must exist.
-    const certExists = await Certificate.exists({ certificationId });
+    const certExists = await (await certificatesRepository()).exists({ certificationId });
     if (!certExists) {
       return NextResponse.json(
         { error: "گواهینامه‌ای با این شناسه یافت نشد." },
@@ -44,10 +45,10 @@ export async function GET(request, { params }) {
 
     // Guest certificates (bulk issuance to persons without an account):
     // the GuestCertificate _id doubles as the certificationId.
-    const guest = await GuestCertificate.findById(certificationId)
-      .populate("course", "name")
-      .select("certificateNumber fullName nationalId course issuedAt")
-      .lean();
+    const guest = await (await guestCertificatesRepository()).findById(certificationId, {
+      select: "certificateNumber fullName nationalId course issuedAt",
+    });
+    if (guest) await hydrateCourses(guest, ["course"], { fields: ["name"] });
 
     if (guest) {
       return NextResponse.json({
