@@ -2,7 +2,13 @@ import { NextResponse } from "next/server";
 import dbConnect from "@/lib/dbConnect";
 import User from "@/models/User";
 import { coursesRepository } from "@/lib/db/repositories/courses";
-import Enrollment from "@/models/Enrollment";
+import {
+  enrollmentsRepository,
+  monthlyCounts,
+  countByStatus,
+  topCourses as topCoursesByEnrollments,
+} from "@/lib/db/repositories/enrollments";
+import { hydrateCourses, hydrateUsers } from "@/lib/db/hydrate";
 import { requireAdmin } from "@/lib/authGuard";
 
 function monthKeys(count) {
@@ -26,14 +32,15 @@ export async function GET() {
     await dbConnect();
 
     const courseRepository = await coursesRepository();
+    const enrollmentRepository = await enrollmentsRepository();
 
     const [userCount, courseCount, enrollmentCount, pendingEnrollments, certificatesIssued] =
       await Promise.all([
         User.countDocuments(),
         courseRepository.count(),
-        Enrollment.countDocuments(),
-        Enrollment.countDocuments({ status: "PENDING" }),
-        Enrollment.countDocuments({ certificateUrl: { $nin: [null, ""] } }),
+        enrollmentRepository.count(),
+        enrollmentRepository.count({ status: "PENDING" }),
+        enrollmentRepository.count({ certificateUrl: { $nin: [null, ""] } }),
       ]);
 
     const months = monthKeys(6);
@@ -41,42 +48,22 @@ export async function GET() {
     since.setMonth(since.getMonth() - 5);
     since.setDate(1);
 
-    const [enrollByMonth, statusAgg, topCourses] = await Promise.all([
-      Enrollment.aggregate([
-        { $match: { createdAt: { $gte: since } } },
-        {
-          $group: {
-            _id: { $dateToString: { format: "%Y-%m", date: "$createdAt" } },
-            count: { $sum: 1 },
-          },
-        },
-      ]),
-      Enrollment.aggregate([
-        { $group: { _id: "$status", count: { $sum: 1 } } },
-      ]),
-      Enrollment.aggregate([
-        { $group: { _id: "$course", count: { $sum: 1 } } },
-        // Tie-break on _id: two courses with the same enrollment count would
-        // otherwise come back in an arbitrary (per-request) order, which makes
-        // the "top courses" list shuffle between refreshes and makes any
-        // before/after snapshot diff flaky.
-        { $sort: { count: -1, _id: 1 } },
-        { $limit: 5 },
-        {
-          $lookup: {
-            from: "courses",
-            localField: "_id",
-            foreignField: "_id",
-            as: "course",
-          },
-        },
-        { $unwind: "$course" },
-        { $project: { _id: 0, name: "$course.name", count: 1 } },
-      ]),
+    // The three $group pipelines and the $lookup that joined course names are
+    // now repository calls: grouping in code, names hydrated from Course.
+    const [monthMap, statusCounts, rolledUp] = await Promise.all([
+      monthlyCounts(enrollmentRepository, { since }),
+      countByStatus(enrollmentRepository),
+      topCoursesByEnrollments(enrollmentRepository, { limit: 5 }),
     ]);
 
-    const monthMap = Object.fromEntries(enrollByMonth.map((m) => [m._id, m.count]));
-    const timeseries = months.map((m) => ({ label: m.label, count: monthMap[m.key] || 0 }));
+    const topCourseDocs = await courseRepository.findByIds(rolledUp.map((row) => row.courseId));
+    const topCourses = rolledUp
+      .map((row) => ({ name: topCourseDocs.get(row.courseId)?.name, count: row.count }))
+      // $unwind dropped enrollments whose course no longer exists; keep that.
+      .filter((row) => Boolean(row.name));
+
+    const statusAgg = Object.entries(statusCounts).map(([_id, count]) => ({ _id, count }));
+    const timeseries = months.map((m) => ({ label: m.label, count: monthMap.get(m.key) || 0 }));
 
     const statusLabels = { PENDING: "در انتظار", APPROVED: "تایید شده", REJECTED: "رد شده" };
     // $group returns its buckets in arbitrary order, which made the legend
@@ -96,12 +83,10 @@ export async function GET() {
       }));
 
     const [recentEnrollments, recentUsers] = await Promise.all([
-      Enrollment.find()
-        .sort({ createdAt: -1 })
-        .limit(6)
-        .populate("user", "firstName lastName")
-        .populate("course", "name")
-        .lean(),
+      enrollmentRepository
+        .find({}, { sort: { createdAt: -1 }, limit: 6 })
+        .then((rows) => hydrateUsers(rows, ["user"], { fields: ["firstName", "lastName"] }))
+        .then((rows) => hydrateCourses(rows, ["course"], { fields: ["name"] })),
       User.find()
         .sort({ createdAt: -1 })
         .limit(4)

@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
-import dbConnect from "@/lib/dbConnect";
-import Enrollment from "@/models/Enrollment";
+import { enrollmentsRepository } from "@/lib/db/repositories/enrollments";
 import { requireAuth } from "@/lib/authGuard";
 import { isStaffRole } from "@/lib/roles";
 import { resolveCertificateStatus } from "@/lib/certificateStatus";
@@ -14,9 +13,8 @@ export async function GET(request, { params }) {
   if (error) return error;
 
   const { id } = await params;
-  await dbConnect();
 
-  const enrollment = await Enrollment.findById(id);
+  const enrollment = await (await enrollmentsRepository()).findById(id);
   if (!enrollment) {
     return NextResponse.json({ error: "Enrollment not found" }, { status: 404 });
   }

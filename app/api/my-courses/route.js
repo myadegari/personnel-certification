@@ -2,7 +2,11 @@ import { NextResponse } from 'next/server';
 import { getServerSession } from "next-auth";
 import { authOptions } from "../auth/[...nextauth]/route";
 import dbConnect from "@/lib/dbConnect";
-import Enrollment, { LIVE_ENROLLMENT_FILTER } from "@/models/Enrollment";
+import {
+  enrollmentsRepository,
+  LIVE_ENROLLMENT_FILTER,
+} from "@/lib/db/repositories/enrollments";
+import { hydrateCourses } from "@/lib/db/hydrate";
 import { coursesRepository } from "@/lib/db/repositories/courses";
 import { fromShamsi } from "@/lib/persian-date";
 
@@ -46,14 +50,20 @@ export async function GET(request) {
       baseFilter.course = { $in: coursesInYear.map((c) => c._id) };
     }
 
-    const enrollments = await Enrollment.find(baseFilter)
-      .populate('course')
-      .skip(skip)
-      .limit(limit)
-      .sort({ createdAt: -1 })
-      .lean();
+    const enrollmentRepository = await enrollmentsRepository();
+    const enrollments = await hydrateCourses(
+      await enrollmentRepository.find(baseFilter, {
+        skip,
+        limit,
+        sort: { createdAt: -1 },
+      }),
+      ["course"],
+      // The client renders the full course summary, exactly what populate()
+      // returned before.
+      { fields: "*" }
+    );
 
-    const totalEnrollments = await Enrollment.countDocuments(baseFilter);
+    const totalEnrollments = await enrollmentRepository.count(baseFilter);
     const pageCount = Math.ceil(totalEnrollments / limit);
 
     return NextResponse.json({

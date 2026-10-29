@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
 import { isValidObjectId } from "mongoose";
 import dbConnect from "@/lib/dbConnect";
-import Enrollment from "@/models/Enrollment";
+import { enrollmentsRepository } from "@/lib/db/repositories/enrollments";
 import { certificatesRepository } from "@/lib/db/repositories/certificates";
 import { guestCertificatesRepository } from "@/lib/db/repositories/guest-certificates";
-import { hydrateCourses } from "@/lib/db/hydrate";
+import { hydrateCourses, hydrateUsers } from "@/lib/db/hydrate";
 import { rateLimit } from "@/lib/rateLimit";
 
 /**
@@ -62,11 +62,15 @@ export async function GET(request, { params }) {
     }
 
     // Normal user certificates: the Enrollment _id is the certificationId.
-    const enrollment = await Enrollment.findById(certificationId)
-      .populate("user", "firstName lastName personnelNumber")
-      .populate("course", "name")
-      .select("certificateUniqueId user course issuedAt")
-      .lean();
+    const enrollment = await (await enrollmentsRepository()).findById(certificationId, {
+      select: "certificateUniqueId user course issuedAt",
+    });
+    if (enrollment) {
+      await hydrateUsers(enrollment, ["user"], {
+        fields: ["firstName", "lastName", "personnelNumber"],
+      });
+      await hydrateCourses(enrollment, ["course"], { fields: ["name"] });
+    }
 
     if (!enrollment) {
       return NextResponse.json(

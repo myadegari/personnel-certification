@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import dbConnect from "@/lib/dbConnect";
-import Enrollment from "@/models/Enrollment";
+import { enrollmentsRepository } from "@/lib/db/repositories/enrollments";
 import User from "@/models/User";
 import { coursesRepository } from "@/lib/db/repositories/courses";
 import { hydrateDeputies, hydrateUsers } from "@/lib/db/hydrate";
@@ -18,7 +18,8 @@ export async function PUT(request, { params }) {
 
     await dbConnect();
 
-    const enrollment = await Enrollment.findById(enrollmentId);
+    const repository = await enrollmentsRepository();
+    const enrollment = await repository.findById(enrollmentId);
     if (!enrollment) {
       return NextResponse.json(
         { error: "Enrollment not found" },
@@ -86,15 +87,25 @@ export async function PUT(request, { params }) {
     }
 
     enrollment.status = status;
+    const patch = {
+      status: enrollment.status,
+      jobId: enrollment.jobId ?? null,
+      issuedAt: enrollment.issuedAt ?? null,
+      certificateUniqueId: enrollment.certificateUniqueId ?? null,
+      certificateUrl: enrollment.certificateUrl ?? null,
+      certificateStatus: enrollment.certificateStatus ?? null,
+    };
+
     try {
-      await enrollment.save();
+      await repository.updateById(enrollment._id, patch);
     } catch (saveError) {
       // A failed save must not leave the certificate number / queued worker
       // job orphaned: restore the exact pre-request state. The consumed
       // number is intentionally NOT released (IndicatorUsage already
       // recorded it), so it becomes a permanent gap instead of a reuse hazard.
-      Object.assign(enrollment, previousState);
-      await enrollment.save().catch(() => {});
+      await repository
+        .updateById(enrollment._id, previousState)
+        .catch(() => {});
       throw saveError;
     }
 

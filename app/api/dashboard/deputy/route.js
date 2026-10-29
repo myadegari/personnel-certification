@@ -2,7 +2,11 @@ import { NextResponse } from "next/server";
 import dbConnect from "@/lib/dbConnect";
 import User from "@/models/User";
 import { coursesRepository } from "@/lib/db/repositories/courses";
-import Enrollment, { LIVE_ENROLLMENT_FILTER } from "@/models/Enrollment";
+import {
+  enrollmentsRepository,
+  countByCourse,
+  LIVE_ENROLLMENT_FILTER,
+} from "@/lib/db/repositories/enrollments";
 import { completedCountsByCourse } from "@/lib/db/repositories/guest-certificates";
 import { hydrateDeputies, hydrateUsers } from "@/lib/db/hydrate";
 import { requireVerified } from "@/lib/authGuard";
@@ -58,41 +62,30 @@ export async function GET() {
     // course: approved+completed enrollments plus completed guest certificates.
     // (Certificate numbers are now sequenced per deputy/year, so there is no
     // longer a per-course counter to read from.)
-    const [pendingCounts, approvedCounts, completedCounts, guestCompletedCounts] =
+    const enrollmentRepository = await enrollmentsRepository();
+    const [pendingMap, approvedMap, completedMap, guestCompletedCounts] =
       await Promise.all([
-        Enrollment.aggregate([
-          { $match: { course: { $in: courseIds }, status: "PENDING", ...LIVE_ENROLLMENT_FILTER } },
-          { $group: { _id: "$course", count: { $sum: 1 } } },
-        ]),
-        Enrollment.aggregate([
-          { $match: { course: { $in: courseIds }, status: "APPROVED", ...LIVE_ENROLLMENT_FILTER } },
-          { $group: { _id: "$course", count: { $sum: 1 } } },
-        ]),
-        Enrollment.aggregate([
-          {
-            $match: {
-              course: { $in: courseIds },
-              status: "APPROVED",
-              certificateStatus: "completed",
-              ...LIVE_ENROLLMENT_FILTER,
-            },
-          },
-          { $group: { _id: "$course", count: { $sum: 1 } } },
-        ]),
+        countByCourse(enrollmentRepository, {
+          courseIds,
+          match: { status: "PENDING", ...LIVE_ENROLLMENT_FILTER },
+        }),
+        countByCourse(enrollmentRepository, {
+          courseIds,
+          match: { status: "APPROVED", ...LIVE_ENROLLMENT_FILTER },
+        }),
+        countByCourse(enrollmentRepository, {
+          courseIds,
+          match: { status: "APPROVED", certificateStatus: "completed", ...LIVE_ENROLLMENT_FILTER },
+        }),
         completedCountsByCourse(courseIds),
       ]);
-
-    const countMap = (arr) => Object.fromEntries(arr.map((x) => [String(x._id), x.count]));
-    const pendingMap = countMap(pendingCounts);
-    const approvedMap = countMap(approvedCounts);
-    const completedMap = countMap(completedCounts);
     // Completed guest certificates per course, resolved through the repository
     // (a Map) instead of a $group aggregation.
     const guestCompletedMap = Object.fromEntries(guestCompletedCounts);
 
     const coursesData = courses.map((c) => {
       const issuedCount =
-        (completedMap[String(c._id)] || 0) + (guestCompletedMap[String(c._id)] || 0);
+        (completedMap.get(String(c._id)) || 0) + (guestCompletedMap[String(c._id)] || 0);
       return {
         _id: c._id,
         name: c.name,
@@ -111,9 +104,9 @@ export async function GET() {
         unitStamp2: c.unitStamp2 || null,
         visibility: c.visibility || "PUBLIC",
         stats: {
-          pending: pendingMap[String(c._id)] || 0,
-          approved: approvedMap[String(c._id)] || 0,
-          completed: completedMap[String(c._id)] || 0,
+          pending: pendingMap.get(String(c._id)) || 0,
+          approved: approvedMap.get(String(c._id)) || 0,
+          completed: completedMap.get(String(c._id)) || 0,
           issued: issuedCount,
         },
       };

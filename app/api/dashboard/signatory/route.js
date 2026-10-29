@@ -1,7 +1,11 @@
 import { NextResponse } from "next/server";
 import dbConnect from "@/lib/dbConnect";
 import { coursesRepository } from "@/lib/db/repositories/courses";
-import Enrollment, { LIVE_ENROLLMENT_FILTER } from "@/models/Enrollment";
+import {
+  enrollmentsRepository,
+  countByCourse,
+  LIVE_ENROLLMENT_FILTER,
+} from "@/lib/db/repositories/enrollments";
 import { completedCountsByCourse } from "@/lib/db/repositories/guest-certificates";
 import { requireVerified } from "@/lib/authGuard";
 
@@ -30,30 +34,23 @@ export async function GET() {
 
     const courseIds = courses.map((c) => c._id);
 
-    const [enrollAgg, guestAgg] = await Promise.all([
-      Enrollment.aggregate([
-        {
-          $match: {
-            course: { $in: courseIds },
-            status: "APPROVED",
-            certificateStatus: "completed",
-            ...LIVE_ENROLLMENT_FILTER,
-          },
+    const enrollmentRepository = await enrollmentsRepository();
+    const [enrollMap, guestMap] = await Promise.all([
+      countByCourse(enrollmentRepository, {
+        courseIds,
+        match: {
+          status: "APPROVED",
+          certificateStatus: "completed",
+          ...LIVE_ENROLLMENT_FILTER,
         },
-        { $group: { _id: "$course", count: { $sum: 1 } } },
-      ]),
+      }),
       completedCountsByCourse(courseIds),
     ]);
-
-    const enrollMap = Object.fromEntries(enrollAgg.map((x) => [String(x._id), x.count]));
-    // Completed guest certificates per course, resolved through the repository
-    // (a Map) instead of a $group aggregation.
-    const guestMap = Object.fromEntries(guestAgg);
 
     const coursesData = courses.map((c) => {
       const isPrimary = String(c.signatory || "") === String(me);
       const isSecondary = String(c.signatory2 || "") === String(me);
-      const issued = (enrollMap[String(c._id)] || 0) + (guestMap[String(c._id)] || 0);
+      const issued = (enrollMap.get(String(c._id)) || 0) + (guestMap.get(String(c._id)) || 0);
       return {
         _id: c._id,
         name: c.name,

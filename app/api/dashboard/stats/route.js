@@ -1,7 +1,7 @@
 import { getServerSession } from "next-auth";
 import { authOptions } from "../../auth/[...nextauth]/route";
 import dbConnect from "@/lib/dbConnect";
-import Enrollment, { LIVE_ENROLLMENT_FILTER } from "@/models/Enrollment";
+import { enrollmentsRepository, LIVE_ENROLLMENT_FILTER } from "@/lib/db/repositories/enrollments";
 import { coursesRepository } from "@/lib/db/repositories/courses";
 import mongoose from "mongoose";
 import User from "@/models/User";
@@ -42,7 +42,9 @@ export async function GET(request) {
     // The join now happens in application code: approved enrollments first,
     // then their courses (missing/deleted courses drop out exactly like the
     // $unwind did).
-    const enrollments = await Enrollment.find(matchFilter).select("course").lean();
+    const enrollments = await (await enrollmentsRepository()).find(matchFilter, {
+      select: "course",
+    });
     const courseIds = [...new Set(enrollments.map((row) => String(row.course)).filter(Boolean))];
 
     const hasWindow = Boolean(startTimestamp && endTimestamp);

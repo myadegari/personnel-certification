@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import crypto from "crypto";
 import mongoose from "mongoose";
 import dbConnect from "@/lib/dbConnect";
-import Enrollment from "@/models/Enrollment";
+import { enrollmentsRepository } from "@/lib/db/repositories/enrollments";
 import { guestCertificatesRepository } from "@/lib/db/repositories/guest-certificates";
 import { recordAuditEvent, AUDIT_ACTIONS, AUDIT_RESOURCE_TYPES } from "@/lib/audit";
 
@@ -73,8 +73,10 @@ export async function POST(request) {
 
   await dbConnect();
 
+  const enrollmentRepository = await enrollmentsRepository();
+
   // Try Enrollment first (normal user certificates).
-  const enrollmentResult = await Enrollment.findOneAndUpdate(
+  const enrollmentResult = await enrollmentRepository.findOneAndUpdate(
     { jobId, certificateStatus: { $nin: [...TERMINAL] } },
     {
       $set: {
@@ -129,7 +131,7 @@ export async function POST(request) {
 
   // Nothing found — either the jobId is unknown (worker retries) or the
   // record is already terminal.
-  const existing = await Enrollment.findOne({ jobId }).select("_id").lean();
+  const existing = await enrollmentRepository.findOne({ jobId }, { select: "_id" });
   if (existing) {
     return NextResponse.json({ ok: true, ignored: true });
   }

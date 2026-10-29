@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import dbConnect from "@/lib/dbConnect";
-import Enrollment from "@/models/Enrollment";
+import { enrollmentsRepository } from "@/lib/db/repositories/enrollments";
 import User from "@/models/User";
 import { coursesRepository } from "@/lib/db/repositories/courses";
 import { hydrateDeputies, hydrateUsers } from "@/lib/db/hydrate";
@@ -40,7 +40,8 @@ export async function POST(request) {
   for (const rawId of ids) {
     const id = String(rawId);
     try {
-      const enrollment = await Enrollment.findById(id);
+      const repository = await enrollmentsRepository();
+      const enrollment = await repository.findById(id);
       if (!enrollment) {
         skipped.push({ id, reason: "not_found" });
         continue;
@@ -99,14 +100,21 @@ export async function POST(request) {
         enrollment.certificateStatus = "completed";
       }
 
-      enrollment.status = status;
+      const patch = {
+        status,
+        jobId: enrollment.jobId ?? null,
+        issuedAt: enrollment.issuedAt ?? null,
+        certificateUniqueId: enrollment.certificateUniqueId ?? null,
+        certificateUrl: enrollment.certificateUrl ?? null,
+        certificateStatus: enrollment.certificateStatus ?? null,
+      };
+
       try {
-        await enrollment.save();
+        await repository.updateById(enrollment._id, patch);
       } catch (saveError) {
         // Restore the pre-request state so no certificate number / queued
         // worker job is orphaned by a failed persist.
-        Object.assign(enrollment, previousState);
-        await enrollment.save().catch(() => {});
+        await repository.updateById(enrollment._id, previousState).catch(() => {});
         throw saveError;
       }
       updated += 1;

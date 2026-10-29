@@ -4,7 +4,10 @@ import { redirect } from "next/navigation";
 import { authOptions } from "../../api/auth/[...nextauth]/route";
 import dbConnect from "@/lib/dbConnect";
 import { coursesRepository } from "@/lib/db/repositories/courses";
-import Enrollment from "@/models/Enrollment";
+import {
+  enrollmentsRepository,
+  countByCourse,
+} from "@/lib/db/repositories/enrollments";
 import CourseList from "@/components/CourseList";
 
 export default async function CoursesPage() {
@@ -13,6 +16,7 @@ export default async function CoursesPage() {
 
   await dbConnect();
 
+  const enrollmentRepository = await enrollmentsRepository();
   const [courseDocs, userEnrollments, approvedAgg] = await Promise.all([
     // Deputy-owned courses (visibility: "DEPUTY") are private to the deputy
     // head: they never surface in the public catalog.
@@ -33,11 +37,10 @@ export default async function CoursesPage() {
         sort: { date: -1 },
       }
     ),
-    Enrollment.find({ user: session.user.id }).select("course status -_id").lean(),
-    Enrollment.aggregate([
-      { $match: { status: "APPROVED" } },
-      { $group: { _id: "$course", n: { $sum: 1 } } },
-    ]),
+    enrollmentRepository.find({ user: session.user.id }, { select: "course status -_id" }),
+    countByCourse(enrollmentRepository, { match: { status: "APPROVED" } }).then((map) =>
+      [...map].map(([_id, n]) => ({ _id, n }))
+    ),
   ]);
 
   const initialCourses = courseDocs.map((c) => ({

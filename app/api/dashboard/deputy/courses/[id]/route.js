@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import mongoose from "mongoose";
 import dbConnect from "@/lib/dbConnect";
-import Enrollment from "@/models/Enrollment";
+import { enrollmentsRepository } from "@/lib/db/repositories/enrollments";
 import User from "@/models/User";
 import { coursesRepository } from "@/lib/db/repositories/courses";
 import { guestCertificatesRepository } from "@/lib/db/repositories/guest-certificates";
@@ -141,7 +141,7 @@ export async function DELETE(request, { params }) {
     }
 
     const [enrollmentCount, guestCount] = await Promise.all([
-      Enrollment.countDocuments({ course: id }),
+      (await enrollmentsRepository()).count({ course: id }),
       (await guestCertificatesRepository()).count({ course: id }),
     ]);
     if (enrollmentCount > 0 || guestCount > 0) {

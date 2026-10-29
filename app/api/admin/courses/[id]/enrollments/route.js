@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import dbConnect from '@/lib/dbConnect';
-import Enrollment from '@/models/Enrollment';
+import { enrollmentsRepository, countByStatus } from '@/lib/db/repositories/enrollments';
+import { hydrateUsers } from '@/lib/db/hydrate';
 import { guestCertificatesRepository } from '@/lib/db/repositories/guest-certificates';
 import { coursesRepository } from '@/lib/db/repositories/courses';
 import { requireAdmin } from '@/lib/authGuard';
@@ -32,10 +33,12 @@ export async function GET(request, { params }) {
     // Pagination is applied after merging with guest rows, so both sources
     // are fetched in full (per-course volumes are bounded by the 9999-number
     // certificate capacity).
-    const enrollments = await Enrollment.find(query)
-      .populate('user', 'firstName lastName personnelNumber')
-      .sort({ createdAt: -1 })
-      .lean();
+    const enrollmentRepository = await enrollmentsRepository();
+    const enrollments = await hydrateUsers(
+      await enrollmentRepository.find(query, { sort: { createdAt: -1 } }),
+      ["user"],
+      { fields: ["firstName", "lastName", "personnelNumber"] }
+    );
       
     // Certificates issued directly (admin actions / deputy issuance) for
     // persons without an account have no Enrollment; they are merged into the
@@ -75,13 +78,10 @@ export async function GET(request, { params }) {
     const pageRows = allRows.slice(skip, skip + limit);
 
     // Unfiltered status breakdown for the summary stat cards.
-    const statusAgg = await Enrollment.aggregate([
-      { $match: { course: course._id } },
-      { $group: { _id: "$status", count: { $sum: 1 } } },
-    ]);
+    const statusCounts = await countByStatus(enrollmentRepository, { course: course._id });
     const counts = { PENDING: 0, APPROVED: 0, REJECTED: 0, GUEST: guests.length };
-    for (const row of statusAgg) {
-      if (row._id in counts) counts[row._id] = row.count;
+    for (const [status, count] of Object.entries(statusCounts)) {
+      if (status in counts) counts[status] = count;
     }
     counts.total = counts.PENDING + counts.APPROVED + counts.REJECTED;
 

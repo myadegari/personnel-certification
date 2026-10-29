@@ -1,7 +1,11 @@
 import { getServerSession } from "next-auth/next";
 import { authOptions } from "../api/auth/[...nextauth]/route";
 import dbConnect from "@/lib/dbConnect";
-import Enrollment, { LIVE_ENROLLMENT_FILTER } from "@/models/Enrollment";
+import {
+  enrollmentsRepository,
+  LIVE_ENROLLMENT_FILTER,
+} from "@/lib/db/repositories/enrollments";
+import { hydrateCourses } from "@/lib/db/hydrate";
 import { coursesRepository } from "@/lib/db/repositories/courses";
 import { guestCertificatesRepository } from "@/lib/db/repositories/guest-certificates";
 import { headers } from "next/headers";
@@ -11,25 +15,28 @@ import DashboardClient from "@/components/dashboard/DashboardClient";
 // Totals for the dashboard stat cards.
 async function getDashboardStats(userId) {
   await dbConnect();
-  const enrollments = await Enrollment.find({
-    user: userId,
-    status: "APPROVED",
-    ...LIVE_ENROLLMENT_FILTER,
-  })
-    .populate("course", "duration")
-    .lean();
+  const enrollmentRepository = await enrollmentsRepository();
+  const enrollments = await hydrateCourses(
+    await enrollmentRepository.find({
+      user: userId,
+      status: "APPROVED",
+      ...LIVE_ENROLLMENT_FILTER,
+    }),
+    ["course"],
+    { fields: ["duration"] }
+  );
   const totalCourses = enrollments.length;
   const totalHours = enrollments.reduce(
     (acc, curr) => acc + (curr.course?.duration || 0),
     0
   );
   const [pendingCount, certificatesIssued] = await Promise.all([
-    Enrollment.countDocuments({
+    enrollmentRepository.count({
       user: userId,
       status: "PENDING",
       ...LIVE_ENROLLMENT_FILTER,
     }),
-    Enrollment.countDocuments({
+    enrollmentRepository.count({
       user: userId,
       status: "APPROVED",
       certificateStatus: "completed",
@@ -67,7 +74,7 @@ async function getSignatorySummary(userId) {
   const courseIds = courses.map((c) => c._id);
   const [enrollCount, guestCount] = courseIds.length
     ? await Promise.all([
-        Enrollment.countDocuments({
+        (await enrollmentsRepository()).count({
           course: { $in: courseIds },
           status: "APPROVED",
           certificateStatus: "completed",

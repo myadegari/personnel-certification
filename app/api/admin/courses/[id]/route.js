@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import Enrollment from '@/models/Enrollment';
+import { enrollmentsRepository } from '@/lib/db/repositories/enrollments';
 import { coursesRepository } from '@/lib/db/repositories/courses';
 import { hydrateDeputies, hydrateUsers } from '@/lib/db/hydrate';
 import { isValidId } from '@/lib/db/ids';
@@ -132,9 +132,9 @@ export async function DELETE(request, { params }) {
 
     // Mark related enrollments so their history reflects the course deletion.
     // Uses the dotted path so other metadata keys survive.
-    await Enrollment.updateMany(
+    await (await enrollmentsRepository()).updateMany(
       { course: id },
-      { $set: { "metadata.courseStatus": "PERISH" } }
+      { "metadata.courseStatus": "PERISH" }
     );
 
     await recordAuditEvent({

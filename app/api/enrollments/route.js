@@ -1,6 +1,6 @@
 import mongoose from "mongoose";
 import dbConnect from "@/lib/dbConnect";
-import Enrollment from "@/models/Enrollment";
+import { enrollmentsRepository } from "@/lib/db/repositories/enrollments";
 import { coursesRepository } from "@/lib/db/repositories/courses";
 import { requireVerified } from "@/lib/authGuard";
 import { recordAuditEvent, AUDIT_ACTIONS, AUDIT_RESOURCE_TYPES } from "@/lib/audit";
@@ -51,7 +51,7 @@ export async function POST(request) {
  
      // 2. Check enrollment limit (if it exists)
      if (course.enrollmentLimit && course.enrollmentLimit > 0) {
-       const approvedEnrollmentsCount = await Enrollment.countDocuments({
+       const approvedEnrollmentsCount = await (await enrollmentsRepository()).count({
          course: courseId,
          status: 'APPROVED',
        });
@@ -63,7 +63,8 @@ export async function POST(request) {
  
      // --- Validation Logic End ---
     // Check if user is already enrolled
-    const existingEnrollment = await Enrollment.findOne({
+    const enrollmentRepository = await enrollmentsRepository();
+    const existingEnrollment = await enrollmentRepository.findOne({
       user: session.user.id,
       course: courseId,
     });
@@ -73,7 +74,7 @@ export async function POST(request) {
     }
 
     // Create new enrollment request
-    await Enrollment.create({
+    await enrollmentRepository.create({
       user: session.user.id,
       course: courseId,
       status: 'PENDING',
