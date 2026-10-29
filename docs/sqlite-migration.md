@@ -186,6 +186,9 @@ throw err;
 SQLITE_MODELS=Indicator,IndicatorUsage,Deputy     # only these read/write SQLite
 ```
 
+Copy a model's rows across before flipping it: `bun run migrate:model -- --model Indicator`
+(idempotent upsert by id; prints Mongo count vs SQLite rows and refuses on a mismatch).
+
 `repositories/index.js` resolves each model to its backend at call time. Unknown names default to Mongo, so the default deployment is byte-for-byte today's behaviour.
 
 Consequences:
@@ -300,7 +303,7 @@ Order is chosen by coupling, not size: start where a mistake is cheap, end with 
 
 | # | Model | Sites | Why here |
 |---|---|---|---|
-| 2 | `Indicator` | 5 | smallest; proves the UNIQUE-constraint translation |
+| 2 | `Indicator` ✅ | 5 | smallest; proves the UNIQUE-constraint translation |
 | 3 | `IndicatorUsage` | 2 | depends on Enrollment/GuestCertificate only by id, no reads |
 | 4 | `Deputy` | 11 | isolated master data |
 | 5 | `Course` | 42 | first big one; unique `courseCode` exercises the `11000` adapter |
@@ -310,6 +313,28 @@ Order is chosen by coupling, not size: start where a mistake is cheap, end with 
 | 9 | `Enrollment` | 42 | **all 12 pipelines**; dashboards proven here |
 | 10 | `AuditLog` | 6 | append-only; retention cleanup script replaces TTL |
 | 11 | `User` | 52 | auth, roles, last-superadmin invariant — last, when the plumbing is boring |
+
+**Indicator slice (done)** — the first model carries the whole pattern end to end:
+
+```
+lib/db/repositories/indicators.js        mongoIndicators() · sqliteIndicators(db) · indicatorsRepository()
+lib/db/repositories/registry.js          backendFor(model) reads SQLITE_MODELS
+lib/db/sqlite-client.js                  one lazily-opened, migrated connection per process
+lib/db/migrations/001_indicators.sql     the real table (not the Phase 0 derived scaffold)
+lib/db/repositories/indicators.parity.test.js
+scripts/migrate-model.js                 bun run migrate:model -- --model Indicator
+```
+
+What the contract looks like in SQL rather than `$inc`:
+
+| Mongo | SQLite |
+|---|---|
+| `findOneAndUpdate({pattern}, {$inc:{lastNumber:1}}, {new:true})` | `BEGIN IMMEDIATE` → `SELECT` → `UPDATE … lastNumber + 1` → `COMMIT` |
+| `create({pattern, lastNumber:1})` (first reservation) | `INSERT` inside the same transaction |
+| E11000 race → retry increment | `BEGIN IMMEDIATE` serialises writers, so the race cannot happen |
+| `updateOne({pattern, lastNumber:n}, {$inc:{lastNumber:-1}})` | `UPDATE … SET lastNumber = lastNumber - 1 WHERE pattern = ? AND lastNumber = ?` (CAS preserved) |
+
+Rollout order is: **copy → flip → compare**. `migrate:model` upserts the collection into SQLite (idempotent), then restart with the model listed in `SQLITE_MODELS`, then diff dashboard snapshots taken before and after against the *same* data. Re-seeding between the two snapshots is invalid — it mints new ObjectIds and timestamps, which shows up as a false diff (observed, and the reason the copy step exists).
 
 **Definition of done per model** (all six, no exceptions):
 1. Tier 1/2 methods used by its call sites exist and are tested

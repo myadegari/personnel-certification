@@ -42,7 +42,7 @@ import Course from "../models/Course.js";
 import Enrollment from "../models/Enrollment.js";
 import GuestCertificate from "../models/GuestCertificate.js";
 import Certificate from "../models/Certificate.js";
-import Indicator from "../models/Indicator.js";
+import { indicatorsRepository } from "../lib/db/repositories/indicators.js";
 import IndicatorUsage from "../models/IndicatorUsage.js";
 import AuditLog from "../models/AuditLog.js";
 import File from "../models/File.js";
@@ -254,7 +254,6 @@ async function main() {
   await Promise.all([
     AuditLog.deleteMany({}),
     IndicatorUsage.deleteMany({}),
-    Indicator.deleteMany({}),
     Certificate.deleteMany({}),
     GuestCertificate.deleteMany({}),
     Enrollment.deleteMany({}),
@@ -264,6 +263,9 @@ async function main() {
     Deputy.deleteMany({}),
   ]);
   await mongoose.connection.collection("job_statuses").deleteMany({});
+  // Counters go through the repository so the wipe also clears them when the
+  // Indicator model is cut over to SQLite (SQLITE_MODELS).
+  await (await indicatorsRepository()).clear();
 
   // --- Deputies -----------------------------------------------------------
   const deputies = await Deputy.create(

@@ -16,6 +16,9 @@ bun.lockb
 # testing
 /coverage
 
+# local SQLite database used by the SQLite-backed repositories
+/.data/
+
 # next.js
 /.next/
 /out/
