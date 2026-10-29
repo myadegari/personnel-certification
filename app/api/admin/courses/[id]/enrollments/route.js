@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import dbConnect from '@/lib/dbConnect';
 import Enrollment from '@/models/Enrollment';
 import GuestCertificate from '@/models/GuestCertificate';
-import Course from '@/models/Course';
+import { coursesRepository } from '@/lib/db/repositories/courses';
 import { requireAdmin } from '@/lib/authGuard';
 
 export async function GET(request, { params }) {
@@ -19,7 +19,7 @@ export async function GET(request, { params }) {
 
     await dbConnect();
 
-    const course = await Course.findById(courseId).lean();
+    const course = await (await coursesRepository()).findById(courseId);
     if (!course) {
       return NextResponse.json({ error: 'Course not found' }, { status: 404 });
     }

@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
 import mongoose from "mongoose";
 import dbConnect from "@/lib/dbConnect";
-import Course from "@/models/Course";
 import Enrollment from "@/models/Enrollment";
 import GuestCertificate from "@/models/GuestCertificate";
 import User from "@/models/User";
+import { coursesRepository } from "@/lib/db/repositories/courses";
 import { hydrateDeputies } from "@/lib/db/hydrate";
 import { resolveDeputyHead } from "@/lib/deputyAccess";
 import { sanitizeUnits, joinUnits, MAX_COURSE_UNITS } from "@/lib/organizingUnits";
@@ -21,7 +21,11 @@ async function loadOwnCourse(id, deputyId) {
   if (!mongoose.Types.ObjectId.isValid(id)) return null;
   // Deputies may only touch their own private courses — never PUBLIC center
   // courses or another deputy's courses.
-  return Course.findOne({ _id: id, deputy: deputyId, visibility: "DEPUTY" });
+  return (await coursesRepository()).findOne({
+    _id: id,
+    deputy: deputyId,
+    visibility: "DEPUTY",
+  });
 }
 
 // PUT: edit the deputy head's own course (fields limited to content/signatories)
@@ -98,10 +102,7 @@ export async function PUT(request, { params }) {
       return NextResponse.json({ error: "فیلدی برای بروزرسانی ارسال نشده است." }, { status: 400 });
     }
 
-    const updated = await Course.findByIdAndUpdate(id, update, {
-      new: true,
-      runValidators: true,
-    });
+    const updated = await (await coursesRepository()).updateById(id, update);
     if (!updated) {
       return NextResponse.json({ error: "دوره یافت نشد." }, { status: 404 });
     }
@@ -150,7 +151,7 @@ export async function DELETE(request, { params }) {
       );
     }
 
-    await Course.findByIdAndDelete(id);
+    await (await coursesRepository()).deleteById(id);
 
     await recordAuditEvent({
       request,

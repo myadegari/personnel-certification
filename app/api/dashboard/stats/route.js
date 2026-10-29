@@ -2,7 +2,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "../../auth/[...nextauth]/route";
 import dbConnect from "@/lib/dbConnect";
 import Enrollment, { LIVE_ENROLLMENT_FILTER } from "@/models/Enrollment";
-import Course from "@/models/Course";
+import { coursesRepository } from "@/lib/db/repositories/courses";
 import mongoose from "mongoose";
 import User from "@/models/User";
 
@@ -38,40 +38,27 @@ export async function GET(request) {
       ...LIVE_ENROLLMENT_FILTER,
     };
 
-    const pipeline = [
-      { $match: matchFilter },
-      {
-        $lookup: {
-          from: "courses",
-          localField: "course", // Use simple local/foreign field lookup
-          foreignField: "_id",
-          as: "courseDetails",
-        },
-      },
-      { $unwind: "$courseDetails" },
-      // ✅ 2. Add a new $match stage AFTER the lookup and unwind
-      //    This ensures we filter the combined results correctly.
-      {
-        $match: {
-          ...(startTimestamp &&
-            endTimestamp && {
-              "courseDetails.date": {
-                $gte: startTimestamp,
-                $lt: endTimestamp,
-              },
-            }),
-        },
-      },
-      {
-        $group: {
-          _id: null,
-          totalAnnualHours: { $sum: "$courseDetails.duration" },
-        },
-      },
-    ];
+    // The old pipeline joined courses with $lookup, which cannot cross stores.
+    // The join now happens in application code: approved enrollments first,
+    // then their courses (missing/deleted courses drop out exactly like the
+    // $unwind did).
+    const enrollments = await Enrollment.find(matchFilter).select("course").lean();
+    const courseIds = [...new Set(enrollments.map((row) => String(row.course)).filter(Boolean))];
 
-    const result = await Enrollment.aggregate(pipeline);
-    const totalAnnualHours = result[0]?.totalAnnualHours || 0;
+    const hasWindow = Boolean(startTimestamp && endTimestamp);
+    const courses = courseIds.length
+      ? await (
+          await coursesRepository()
+        ).find(
+          {
+            _id: { $in: courseIds },
+            ...(hasWindow ? { date: { $gte: startTimestamp, $lt: endTimestamp } } : {}),
+          },
+          { select: "duration" }
+        )
+      : [];
+
+    const totalAnnualHours = courses.reduce((sum, course) => sum + (Number(course.duration) || 0), 0);
     
     return new Response(
       JSON.stringify({

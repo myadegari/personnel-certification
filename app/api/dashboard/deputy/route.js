@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
 import dbConnect from "@/lib/dbConnect";
 import User from "@/models/User";
-import Course from "@/models/Course";
+import { coursesRepository } from "@/lib/db/repositories/courses";
 import Enrollment, { LIVE_ENROLLMENT_FILTER } from "@/models/Enrollment";
 import GuestCertificate from "@/models/GuestCertificate";
-import { hydrateDeputies } from "@/lib/db/hydrate";
+import { hydrateDeputies, hydrateUsers } from "@/lib/db/hydrate";
 import { requireVerified } from "@/lib/authGuard";
 import { ROLES } from "@/lib/roles";
 
@@ -38,12 +38,16 @@ export async function GET() {
     // Deputy heads only manage their own PRIVATE courses; PUBLIC center
     // courses are never surfaced here. Signatories are populated (with their
     // deputy + units) so the edit dialog can prefill them without a refetch.
-    const courses = await Course.find({ deputy: deputy._id, visibility: "DEPUTY" })
-      .populate({ path: "signatory", select: "firstName lastName deputy" })
-      .populate({ path: "signatory2", select: "firstName lastName deputy" })
-      .sort({ date: -1 })
-      .lean();
+    const courses = await (
+      await coursesRepository()
+    ).find(
+      { deputy: deputy._id, visibility: "DEPUTY" },
+      { sort: { date: -1 } }
+    );
 
+    await hydrateUsers(courses, ["signatory", "signatory2"], {
+      fields: ["firstName", "lastName", "deputy"],
+    });
     await hydrateDeputies(courses, ["signatory.deputy", "signatory2.deputy"], {
       fields: ["name", "units"],
     });

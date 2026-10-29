@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import dbConnect from "@/lib/dbConnect";
-import Course from "@/models/Course";
+import { coursesRepository } from "@/lib/db/repositories/courses";
 import { requireVerified } from "@/lib/authGuard";
 import {
   queryCertificatesForCourses,
@@ -37,9 +37,12 @@ export async function GET(request) {
       }
     }
 
-    const courses = await Course.find({ $or: [{ signatory: me }, { signatory2: me }] })
-      .select("_id name courseSeq date")
-      .lean();
+    const courses = await (
+      await coursesRepository()
+    ).find(
+      { $or: [{ signatory: me }, { signatory2: me }] },
+      { select: "_id name courseSeq date" }
+    );
 
     const { certificates, pagination } = await queryCertificatesForCourses({
       courses,

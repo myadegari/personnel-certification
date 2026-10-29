@@ -3,7 +3,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "../auth/[...nextauth]/route";
 import dbConnect from "@/lib/dbConnect";
 import Enrollment, { LIVE_ENROLLMENT_FILTER } from "@/models/Enrollment";
-import Course from "@/models/Course";
+import { coursesRepository } from "@/lib/db/repositories/courses";
 import { fromShamsi } from "@/lib/persian-date";
 
 export async function GET(request) {
@@ -40,11 +40,9 @@ export async function GET(request) {
     if (year != null) {
       const startSec = fromShamsi({ year, month: 1, day: 1 }).getTime() / 1000;
       const endSec = fromShamsi({ year: year + 1, month: 1, day: 1 }).getTime() / 1000;
-      const coursesInYear = await Course.find({
-        date: { $gte: startSec, $lt: endSec },
-      })
-        .select('_id')
-        .lean();
+      const coursesInYear = await (
+        await coursesRepository()
+      ).find({ date: { $gte: startSec, $lt: endSec } }, { select: '_id' });
       baseFilter.course = { $in: coursesInYear.map((c) => c._id) };
     }
 

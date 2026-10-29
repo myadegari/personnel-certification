@@ -1,7 +1,7 @@
 import mongoose from "mongoose";
 import dbConnect from "@/lib/dbConnect";
 import Enrollment from "@/models/Enrollment";
-import Course from "@/models/Course";
+import { coursesRepository } from "@/lib/db/repositories/courses";
 import { requireVerified } from "@/lib/authGuard";
 import { recordAuditEvent, AUDIT_ACTIONS, AUDIT_RESOURCE_TYPES } from "@/lib/audit";
 
@@ -28,7 +28,7 @@ export async function POST(request) {
 
      // --- Validation Logic Start ---
 
-     const course = await Course.findById(courseId);
+     const course = await (await coursesRepository()).findById(courseId);
      if (!course) {
          return new Response(JSON.stringify({ message: "دوره مورد نظر یافت نشد." }), { status: 404 });
      }

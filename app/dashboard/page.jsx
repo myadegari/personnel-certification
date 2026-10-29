@@ -2,7 +2,7 @@ import { getServerSession } from "next-auth/next";
 import { authOptions } from "../api/auth/[...nextauth]/route";
 import dbConnect from "@/lib/dbConnect";
 import Enrollment, { LIVE_ENROLLMENT_FILTER } from "@/models/Enrollment";
-import Course from "@/models/Course";
+import { coursesRepository } from "@/lib/db/repositories/courses";
 import GuestCertificate from "@/models/GuestCertificate";
 import { headers } from "next/headers";
 import { ROLES } from "@/lib/roles";
@@ -61,11 +61,9 @@ async function getInitialCourses() {
 // Courses the user signs (first or second) + certificates issued for them.
 async function getSignatorySummary(userId) {
   await dbConnect();
-  const courses = await Course.find({
-    $or: [{ signatory: userId }, { signatory2: userId }],
-  })
-    .select("_id")
-    .lean();
+  const courses = await (
+    await coursesRepository()
+  ).find({ $or: [{ signatory: userId }, { signatory2: userId }] }, { select: "_id" });
   const courseIds = courses.map((c) => c._id);
   const [enrollCount, guestCount] = courseIds.length
     ? await Promise.all([

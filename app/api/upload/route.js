@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import dbConnect from "@/lib/dbConnect";
-import Course from "@/models/Course";
+import { coursesRepository } from "@/lib/db/repositories/courses";
 import { requireStaffOrDeputyHead } from "@/lib/authGuard";
 import { isStaffRole } from "@/lib/roles";
 import { resolveDeputyHead } from "@/lib/deputyAccess";
@@ -35,7 +35,8 @@ export async function POST(request) {
 
   await dbConnect();
 
-  const course = await Course.findOne({ courseCode });
+  const courseRepository = await coursesRepository();
+  const course = await courseRepository.findOne({ courseCode });
   if (!course) {
     return NextResponse.json({ error: "Course not found" }, { status: 404 });
   }
@@ -63,9 +64,9 @@ export async function POST(request) {
     });
 
     if (fileType === "stamp1") {
-      await Course.findByIdAndUpdate(course._id, { unitStamp: fileRecord._id });
+      await courseRepository.updateById(course._id, { unitStamp: fileRecord._id });
     } else if (fileType === "stamp2") {
-      await Course.findByIdAndUpdate(course._id, { unitStamp2: fileRecord._id });
+      await courseRepository.updateById(course._id, { unitStamp2: fileRecord._id });
     }
 
     return NextResponse.json({ file: fileRecord, url: fileRecord._id });

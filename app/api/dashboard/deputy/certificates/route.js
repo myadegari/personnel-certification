@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import dbConnect from "@/lib/dbConnect";
-import Course from "@/models/Course";
+import { coursesRepository } from "@/lib/db/repositories/courses";
 import { requireVerified } from "@/lib/authGuard";
 import { resolveDeputyHead } from "@/lib/deputyAccess";
 import {
@@ -45,13 +45,16 @@ export async function GET(request) {
     // Union scope: this deputy's private (manageable) courses ∪ courses the
     // head signs (first/second, any visibility), deduped by id.
     const me = session.user.id;
+    const courseRepository = await coursesRepository();
     const [managedCourses, signedCourses] = await Promise.all([
-      Course.find({ deputy: access.deputy._id, visibility: "DEPUTY" })
-        .select("_id name courseSeq date")
-        .lean(),
-      Course.find({ $or: [{ signatory: me }, { signatory2: me }] })
-        .select("_id name courseSeq date")
-        .lean(),
+      courseRepository.find(
+        { deputy: access.deputy._id, visibility: "DEPUTY" },
+        { select: "_id name courseSeq date" }
+      ),
+      courseRepository.find(
+        { $or: [{ signatory: me }, { signatory2: me }] },
+        { select: "_id name courseSeq date" }
+      ),
     ]);
     const byId = new Map();
     for (const c of [...managedCourses, ...signedCourses]) byId.set(String(c._id), c);

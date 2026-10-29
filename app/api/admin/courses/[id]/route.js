@@ -1,9 +1,8 @@
 import { NextResponse } from 'next/server';
-import mongoose from 'mongoose';
-import dbConnect from '@/lib/dbConnect';
-import Course from '@/models/Course';
 import Enrollment from '@/models/Enrollment';
-import { hydrateDeputies } from '@/lib/db/hydrate';
+import { coursesRepository } from '@/lib/db/repositories/courses';
+import { hydrateDeputies, hydrateUsers } from '@/lib/db/hydrate';
+import { isValidId } from '@/lib/db/ids';
 import { requireAdmin } from '@/lib/authGuard';
 import { sanitizeUnits, joinUnits, MAX_COURSE_UNITS } from '@/lib/organizingUnits';
 import { recordAuditEvent, AUDIT_ACTIONS, AUDIT_RESOURCE_TYPES } from '@/lib/audit';
@@ -32,17 +31,17 @@ export async function GET(request, { params }) {
 
   try {
     const { id } = await params;
-    await dbConnect();
-    const course = await Course.findById(id)
-      .populate({ path: 'signatory', select: 'firstName lastName deputy' })
-      .populate({ path: 'signatory2', select: 'firstName lastName deputy' })
-      .lean();
+    const course = await (await coursesRepository()).findById(id);
 
     if (!course) {
       return NextResponse.json({ error: 'Course not found' }, { status: 404 });
     }
 
-    // Hydrated in-app so a deputy in SQLite works while the course is in Mongo.
+    // Hydrated in-app so users/deputies in SQLite work while the course is in
+    // Mongo (and after the course itself moves too).
+    await hydrateUsers(course, ['signatory', 'signatory2'], {
+      fields: ['firstName', 'lastName', 'deputy'],
+    });
     await hydrateDeputies(course, ['signatory.deputy', 'signatory2.deputy'], {
       fields: ['name', 'units'],
     });
@@ -95,8 +94,7 @@ export async function PUT(request, { params }) {
       return NextResponse.json({ error: 'No valid fields to update' }, { status: 400 });
     }
 
-    await dbConnect();
-    const updatedCourse = await Course.findByIdAndUpdate(id, update, { new: true, runValidators: true });
+    const updatedCourse = await (await coursesRepository()).updateById(id, update);
 
     if (!updatedCourse) {
       return NextResponse.json({ error: 'Course not found' }, { status: 404 });
@@ -123,13 +121,11 @@ export async function DELETE(request, { params }) {
 
   try {
     const { id } = await params;
-    if (!mongoose.Types.ObjectId.isValid(id)) {
+    if (!isValidId(String(id))) {
       return NextResponse.json({ error: "Course not found" }, { status: 404 });
     }
 
-    await dbConnect();
-
-    const deletedCourse = await Course.findByIdAndDelete(id);
+    const deletedCourse = await (await coursesRepository()).deleteById(id);
     if (!deletedCourse) {
       return NextResponse.json({ error: "Course not found" }, { status: 404 });
     }

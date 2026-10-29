@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import dbConnect from "@/lib/dbConnect";
-import Course from "@/models/Course";
+import { coursesRepository } from "@/lib/db/repositories/courses";
 import Enrollment, { LIVE_ENROLLMENT_FILTER } from "@/models/Enrollment";
 import GuestCertificate from "@/models/GuestCertificate";
 import { requireVerified } from "@/lib/authGuard";
@@ -18,10 +18,15 @@ export async function GET() {
     await dbConnect();
     const me = session.user.id;
 
-    const courses = await Course.find({ $or: [{ signatory: me }, { signatory2: me }] })
-      .select("_id name courseCode date duration organizingUnit visibility signatory signatory2")
-      .sort({ date: -1 })
-      .lean();
+    const courses = await (
+      await coursesRepository()
+    ).find(
+      { $or: [{ signatory: me }, { signatory2: me }] },
+      {
+        select: "_id name courseCode date duration organizingUnit visibility signatory signatory2",
+        sort: { date: -1 },
+      }
+    );
 
     const courseIds = courses.map((c) => c._id);
 

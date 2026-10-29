@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
 import mongoose from "mongoose";
 import dbConnect from "@/lib/dbConnect";
-import Course from "@/models/Course";
 import User from "@/models/User";
-import { hydrateDeputies } from "@/lib/db/hydrate";
+import { coursesRepository } from "@/lib/db/repositories/courses";
+import { hydrateDeputies, hydrateUsers } from "@/lib/db/hydrate";
 import { generateUniqueCourseCode } from "@/lib/courseCode";
 import { resolveDeputyHead } from "@/lib/deputyAccess";
 import { sanitizeUnits, joinUnits, MAX_COURSE_UNITS } from "@/lib/organizingUnits";
@@ -26,15 +26,16 @@ export async function GET(request, { params }) {
     const access = await resolveDeputyHead(session);
     if (access.error) return access.error;
 
-    const courses = await Course.find({
-      deputy: access.deputy._id,
-      visibility: "DEPUTY",
-    })
-      .populate({ path: "signatory", select: "firstName lastName deputy" })
-      .populate({ path: "signatory2", select: "firstName lastName deputy" })
-      .sort({ date: -1 })
-      .lean();
+    const courses = await (
+      await coursesRepository()
+    ).find(
+      { deputy: access.deputy._id, visibility: "DEPUTY" },
+      { sort: { date: -1 } }
+    );
 
+    await hydrateUsers(courses, ["signatory", "signatory2"], {
+      fields: ["firstName", "lastName", "deputy"],
+    });
     await hydrateDeputies(courses, ["signatory.deputy", "signatory2.deputy"], {
       fields: ["name", "units"],
     });
@@ -143,7 +144,7 @@ export async function POST(request) {
     for (let attempt = 0; attempt < 3; attempt += 1) {
       data.courseCode = await generateUniqueCourseCode();
       try {
-        const newCourse = await Course.create(data);
+        const newCourse = await (await coursesRepository()).create(data);
         await recordAuditEvent({
           request,
           session,

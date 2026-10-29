@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import dbConnect from "@/lib/dbConnect";
 import User from "@/models/User";
-import Course from "@/models/Course";
+import { coursesRepository } from "@/lib/db/repositories/courses";
 import Enrollment from "@/models/Enrollment";
 import { requireAdmin } from "@/lib/authGuard";
 
@@ -25,10 +25,12 @@ export async function GET() {
   try {
     await dbConnect();
 
+    const courseRepository = await coursesRepository();
+
     const [userCount, courseCount, enrollmentCount, pendingEnrollments, certificatesIssued] =
       await Promise.all([
         User.countDocuments(),
-        Course.countDocuments(),
+        courseRepository.count(),
         Enrollment.countDocuments(),
         Enrollment.countDocuments({ status: "PENDING" }),
         Enrollment.countDocuments({ certificateUrl: { $nin: [null, ""] } }),
@@ -77,10 +79,21 @@ export async function GET() {
     const timeseries = months.map((m) => ({ label: m.label, count: monthMap[m.key] || 0 }));
 
     const statusLabels = { PENDING: "در انتظار", APPROVED: "تایید شده", REJECTED: "رد شده" };
-    const statusBreakdown = statusAgg.map((s) => ({
-      name: statusLabels[s._id] || s._id,
-      value: s.count,
-    }));
+    // $group returns its buckets in arbitrary order, which made the legend
+    // (and every before/after snapshot diff) flap. A fixed status order fixes
+    // both, and keeps unknown statuses at the end.
+    const statusOrder = Object.keys(statusLabels);
+    const statusBreakdown = [...statusAgg]
+      .sort((a, b) => {
+        const rankA = statusOrder.indexOf(a._id);
+        const rankB = statusOrder.indexOf(b._id);
+        return (rankA === -1 ? statusOrder.length : rankA) - (rankB === -1 ? statusOrder.length : rankB) ||
+          String(a._id).localeCompare(String(b._id));
+      })
+      .map((s) => ({
+        name: statusLabels[s._id] || s._id,
+        value: s.count,
+      }));
 
     const [recentEnrollments, recentUsers] = await Promise.all([
       Enrollment.find()

@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
-import dbConnect from "@/lib/dbConnect";
-import Course from "@/models/Course";
-import { hydrateDeputies } from "@/lib/db/hydrate";
+import { coursesRepository } from "@/lib/db/repositories/courses";
+import { hydrateDeputies, hydrateUsers } from "@/lib/db/hydrate";
 import { generateUniqueCourseCode } from "@/lib/courseCode";
 import { requireAdmin } from "@/lib/authGuard";
 import { sanitizeUnits, joinUnits, MAX_COURSE_UNITS } from "@/lib/organizingUnits";
@@ -13,15 +12,15 @@ export async function GET() {
   if (error) return error;
 
   try {
-    await dbConnect();
-    const courses = await Course.find({})
-      .populate({ path: "signatory", select: "firstName lastName deputy" })
-      .populate({ path: "signatory2", select: "firstName lastName deputy" })
-      .sort({ createdAt: -1 })
-      .lean();
+    const courses = await (
+      await coursesRepository()
+    ).find({}, { sort: { createdAt: -1 } });
 
-    // Deputy references are hydrated in-app instead of with populate(): the
-    // deputy may live in SQLite while these courses are still in Mongo.
+    // Both joins are hydrated in-app instead of with populate(): users and
+    // deputies may live in SQLite while these courses are still in Mongo.
+    await hydrateUsers(courses, ["signatory", "signatory2"], {
+      fields: ["firstName", "lastName", "deputy"],
+    });
     await hydrateDeputies(courses, ["signatory.deputy", "signatory2.deputy"], {
       fields: ["name", "units"],
     });
@@ -81,14 +80,14 @@ export async function POST(request) {
       data.organizingUnit2 = joinUnits(units2);
     }
 
-    await dbConnect();
+    const repository = await coursesRepository();
 
     // The course code is a server-generated unique 5-digit number used to
     // build certificate numbers; retry once on a rare duplicate race.
     for (let attempt = 0; attempt < 3; attempt += 1) {
       data.courseCode = await generateUniqueCourseCode();
       try {
-        const newCourse = await Course.create(data);
+        const newCourse = await repository.create(data);
         await recordAuditEvent({
           request,
           session,

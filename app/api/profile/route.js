@@ -3,7 +3,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "../auth/[...nextauth]/route";
 import dbConnect from "@/lib/dbConnect";
 import User from "@/models/User";
-import Course from "@/models/Course";
+import { coursesRepository } from "@/lib/db/repositories/courses";
 
 export async function GET() {
   const session = await getServerSession(authOptions);
@@ -16,7 +16,7 @@ export async function GET() {
 
   // Number of courses where this user is a signatory (first or second). The
   // user sidebar uses it to decide whether to show the "courses I sign" item.
-  const signatoryCourseCount = await Course.countDocuments({
+  const signatoryCourseCount = await (await coursesRepository()).count({
     $or: [{ signatory: session.user.id }, { signatory2: session.user.id }],
   });
   user.signatoryCourseCount = signatoryCourseCount;

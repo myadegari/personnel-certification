@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import dbConnect from "@/lib/dbConnect";
 import Enrollment from "@/models/Enrollment";
 import User from "@/models/User";
-import Course from "@/models/Course";
+import { coursesRepository } from "@/lib/db/repositories/courses";
+import { hydrateDeputies, hydrateUsers } from "@/lib/db/hydrate";
 import { processCertificateGeneration } from "@/lib/certificateService";
 import { requireAdmin } from "@/lib/authGuard";
 import { recordAuditEvent, AUDIT_ACTIONS, AUDIT_RESOURCE_TYPES } from "@/lib/audit";
@@ -51,9 +52,14 @@ export async function PUT(request, { params }) {
     // --- Certificate Generation Logic ---
     if (status === "APPROVED" && previousStatus !== "APPROVED") {
       const user = await User.findById(enrollment.user).lean();
-      const course = await Course.findById(enrollment.course)
-        .populate("signatory signatory2 deputy")
-        .lean();
+      const course = await (await coursesRepository()).findById(enrollment.course);
+      if (course) {
+        // populate() cannot cross stores; resolve the joins here instead.
+        await hydrateUsers(course, ["signatory", "signatory2"], {
+          fields: ["firstName", "lastName", "deputy"],
+        });
+        await hydrateDeputies(course, ["deputy", "signatory.deputy", "signatory2.deputy"]);
+      }
 
       if (!course || !user) {
         return NextResponse.json(

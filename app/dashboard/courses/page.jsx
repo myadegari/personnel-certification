@@ -3,7 +3,7 @@ import { getServerSession } from "next-auth";
 import { redirect } from "next/navigation";
 import { authOptions } from "../../api/auth/[...nextauth]/route";
 import dbConnect from "@/lib/dbConnect";
-import Course from "@/models/Course";
+import { coursesRepository } from "@/lib/db/repositories/courses";
 import Enrollment from "@/models/Enrollment";
 import CourseList from "@/components/CourseList";
 
@@ -16,20 +16,23 @@ export default async function CoursesPage() {
   const [courseDocs, userEnrollments, approvedAgg] = await Promise.all([
     // Deputy-owned courses (visibility: "DEPUTY") are private to the deputy
     // head: they never surface in the public catalog.
-    Course.find(
+    (
+      await coursesRepository()
+    ).find(
       { visibility: { $ne: "DEPUTY" } },
       {
-        name: 1,
-        date: 1,
-        duration: 1,
-        organizingUnit: 1,
-        enrollmentDeadline: 1,
-        enrollmentLimit: 1,
-        courseCode: 1,
+        select: {
+          name: 1,
+          date: 1,
+          duration: 1,
+          organizingUnit: 1,
+          enrollmentDeadline: 1,
+          enrollmentLimit: 1,
+          courseCode: 1,
+        },
+        sort: { date: -1 },
       }
-    )
-      .sort({ date: -1 })
-      .lean(),
+    ),
     Enrollment.find({ user: session.user.id }).select("course status -_id").lean(),
     Enrollment.aggregate([
       { $match: { status: "APPROVED" } },
