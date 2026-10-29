@@ -4,10 +4,7 @@ import User from "@/models/User";
 import Course from "@/models/Course";
 import Enrollment, { LIVE_ENROLLMENT_FILTER } from "@/models/Enrollment";
 import GuestCertificate from "@/models/GuestCertificate";
-// Side-effect import: the queries below populate "headedDeputy" (and nested
-// deputy fields) by name, which throws MissingSchemaError unless models/Deputy
-// has been registered in this route's server bundle.
-import "@/models/Deputy";
+import { hydrateDeputies } from "@/lib/db/hydrate";
 import { requireVerified } from "@/lib/authGuard";
 import { ROLES } from "@/lib/roles";
 
@@ -25,9 +22,9 @@ export async function GET() {
   try {
     await dbConnect();
 
-    const user = await User.findById(session.user.id)
-      .populate("headedDeputy")
-      .lean();
+    const user = await User.findById(session.user.id).lean();
+    // Hydrated in-app: deputies may live in SQLite while users are in Mongo.
+    await hydrateDeputies(user, ["headedDeputy"]);
 
     if (!user?.headedDeputy) {
       return NextResponse.json(
@@ -42,18 +39,14 @@ export async function GET() {
     // courses are never surfaced here. Signatories are populated (with their
     // deputy + units) so the edit dialog can prefill them without a refetch.
     const courses = await Course.find({ deputy: deputy._id, visibility: "DEPUTY" })
-      .populate({
-        path: "signatory",
-        select: "firstName lastName deputy",
-        populate: { path: "deputy", select: "name units" },
-      })
-      .populate({
-        path: "signatory2",
-        select: "firstName lastName deputy",
-        populate: { path: "deputy", select: "name units" },
-      })
+      .populate({ path: "signatory", select: "firstName lastName deputy" })
+      .populate({ path: "signatory2", select: "firstName lastName deputy" })
       .sort({ date: -1 })
       .lean();
+
+    await hydrateDeputies(courses, ["signatory.deputy", "signatory2.deputy"], {
+      fields: ["name", "units"],
+    });
 
     const courseIds = courses.map((c) => c._id);
 

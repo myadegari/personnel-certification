@@ -37,7 +37,7 @@ import mongoose from "mongoose";
 import bcrypt from "bcrypt";
 
 import User from "../models/User.js";
-import Deputy from "../models/Deputy.js";
+import { deputiesRepository, asDeputy } from "../lib/db/repositories/deputies.js";
 import Course from "../models/Course.js";
 import Enrollment from "../models/Enrollment.js";
 import GuestCertificate from "../models/GuestCertificate.js";
@@ -259,18 +259,28 @@ async function main() {
     Course.deleteMany({}),
     File.deleteMany({}),
     User.deleteMany({}),
-    Deputy.deleteMany({}),
   ]);
   await mongoose.connection.collection("job_statuses").deleteMany({});
   // Counters go through the repository so the wipe also clears them when the
   // Indicator model is cut over to SQLite (SQLITE_MODELS).
   await (await indicatorsRepository()).clear();
   await (await indicatorUsagesRepository()).clear();
+  await (await deputiesRepository()).clear();
 
   // --- Deputies -----------------------------------------------------------
-  const deputies = await Deputy.create(
-    DEPUTIES.map((d, i) => ({ name: d.name, number: i + 1, units: d.units }))
-  );
+  const deputyRepository = await deputiesRepository();
+  const deputies = [];
+  for (const [index, deputy] of DEPUTIES.entries()) {
+    deputies.push(
+      asDeputy(
+        await deputyRepository.create({
+          name: deputy.name,
+          number: index + 1,
+          units: deputy.units,
+        })
+      )
+    );
+  }
   console.log(`Deputies: ${deputies.length}`);
 
   // --- Users --------------------------------------------------------------
@@ -434,7 +444,7 @@ async function main() {
   ]);
 
   const finalCounts = {
-    deputies: await Deputy.countDocuments(),
+    deputies: await deputyRepository.count(),
     users: await User.countDocuments(),
     courses: await Course.countDocuments(),
     enrollments: await Enrollment.countDocuments(),

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import dbConnect from "@/lib/dbConnect";
-import Deputy from "@/models/Deputy";
+import { deputiesRepository, asDeputy } from "@/lib/db/repositories/deputies";
 import { requireAdmin } from "@/lib/authGuard";
 import { sanitizeUnits, MAX_DEPUTY_UNITS } from "@/lib/organizingUnits";
 import { recordAuditEvent, AUDIT_ACTIONS, AUDIT_RESOURCE_TYPES } from "@/lib/audit";
@@ -13,9 +13,9 @@ export async function GET() {
   if (error) return error;
 
   try {
-    await dbConnect();
-    const deputies = await Deputy.find({}).sort({ number: 1 });
-    return NextResponse.json(deputies);
+    const repository = await deputiesRepository();
+    const deputies = await repository.list({ sort: { number: 1 } });
+    return NextResponse.json(deputies.map(asDeputy));
   } catch (err) {
     console.error("Error listing deputies:", err);
     return NextResponse.json({ error: "Server error" }, { status: 500 });
@@ -36,10 +36,8 @@ export async function POST(request) {
     // Units are optional on create; "not provided" (null) defaults to [].
     const units = sanitizeUnits(body?.units, { max: MAX_DEPUTY_UNITS }) || [];
 
-    await dbConnect();
-
-    const last = await Deputy.findOne().sort({ number: -1 }).lean();
-    const nextNumber = (last?.number || 0) + 1;
+    const repository = await deputiesRepository();
+    const nextNumber = (await repository.maxNumber()) + 1;
     if (nextNumber > MAX_DEPUTY_NUMBER) {
       return NextResponse.json(
         { error: "ظرفیت شماره معاونت‌ها (تا ۹۹) تکمیل شده است." },
@@ -47,7 +45,7 @@ export async function POST(request) {
       );
     }
 
-    const deputy = await Deputy.create({ name, units, number: nextNumber });
+    const deputy = asDeputy(await repository.create({ name, units, number: nextNumber }));
 
     await recordAuditEvent({
       request,

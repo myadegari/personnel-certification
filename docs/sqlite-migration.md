@@ -311,7 +311,7 @@ Order is chosen by coupling, not size: start where a mistake is cheap, end with 
 |---|---|---|---|
 | 2 | `Indicator` ✅ | 5 | smallest; proves the UNIQUE-constraint translation |
 | 3 | `IndicatorUsage` ✅ | 2 | depends on Enrollment/GuestCertificate only by id, no reads |
-| 4 | `Deputy` | 11 | isolated master data |
+| 4 | `Deputy` ✅ | 11 | isolated master data; first model read through `.populate()` |
 | 5 | `Course` | 42 | first big one; unique `courseCode` exercises the `11000` adapter |
 | 6 | `File` | 18 | shared with the Python service (§10) |
 | 7 | `Certificate` | 10 | append-only index |
@@ -347,6 +347,36 @@ model with a `sparse` index or a compound unique key:
   the SQLite translation must not stringify to `"1"` — otherwise any handler
   comparing `keyValue` sees a different shape per store.
 
+**Deputy slice (done)** — the first model that other models *join* to, so it is
+where `populate()` had to go:
+
+```
+lib/db/repositories/deputies.js    mongoDeputies() · sqliteDeputies(db) · deputiesRepository() · asDeputy()
+lib/db/hydrate.js                  hydrateDeputies(records, ["deputy", "signatory.deputy"])
+lib/db/migrations/003_deputies.sql units as JSON text; partial UNIQUE index on number
+```
+
+`populate()` cannot cross stores, so the seven sites that populated a deputy
+(three of them *nested* inside a signatory user) now leave the id in place and
+`hydrateDeputies()` resolves it through the Deputy repository — one query per
+request for all ids at the path, not one per row. `asDeputy()` keeps the
+mongoose document shape (`_id`, …) so no consumer changed.
+
+Three traps this slice added:
+
+- **A duplicate-key error has a `name`, not just a code.** Parity compares
+  `error.shape`, and Mongo reports `MongoServerError` while a bare `Error`
+  reports `Error`. `translateSqliteError` now sets `name` as well as `code`/
+  `keyValue`; without it a route that branches on `err.name` would behave
+differently per store.
+- **`mock.module` is process-global in Bun.** Mocking the Deputy repository in
+  `userService.test.js` leaked the mock into the parity and hydration suites
+  (which then compared a fake against SQLite). Those tests now inject the
+  repository as an argument instead of mocking the module.
+- **Hydration must not add fields `populate()` did not return.** Including
+  timestamps by default made every snapshot differ; the default projection is
+  `_id, name, number, units`, with `fields` for the call sites that ask for more.
+
 What the contract looks like in SQL rather than `$inc`:
 
 | Mongo | SQLite |
@@ -357,6 +387,15 @@ What the contract looks like in SQL rather than `$inc`:
 | `updateOne({pattern, lastNumber:n}, {$inc:{lastNumber:-1}})` | `UPDATE … SET lastNumber = lastNumber - 1 WHERE pattern = ? AND lastNumber = ?` (CAS preserved) |
 
 Rollout order is: **copy → flip → compare**. `migrate:model` upserts the collection into SQLite (idempotent), then restart with the model listed in `SQLITE_MODELS`, then diff dashboard snapshots taken before and after against the *same* data. Re-seeding between the two snapshots is invalid — it mints new ObjectIds and timestamps, which shows up as a false diff (observed, and the reason the copy step exists).
+
+Verified for Deputy on the frozen fixture (same data both sides, no re-seed):
+`bun test` green (74 pass, 17 parity skips without Mongo; all 12 Deputy parity
+tests pass against a real Mongo), `migrate:model --model Deputy` copied 5/5 rows,
+and `dashboard:snapshot --compare` was **identical** before/after the flip for
+`/api/admin/dashboard`, `/api/dashboard/deputy`, `/api/dashboard/signatory[/certificates]`,
+`/api/dashboard/stats` and `/api/admin/deputies`. Admin CRUD was then exercised
+against the flipped app (create → auto number 6, update, delete) and the rows
+landed in SQLite only — Mongo stayed at 5.
 
 **Definition of done per model** (all six, no exceptions):
 1. Tier 1/2 methods used by its call sites exist and are tested

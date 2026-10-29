@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import dbConnect from "@/lib/dbConnect";
 import Course from "@/models/Course";
+import { hydrateDeputies } from "@/lib/db/hydrate";
 import { generateUniqueCourseCode } from "@/lib/courseCode";
 import { requireAdmin } from "@/lib/authGuard";
 import { sanitizeUnits, joinUnits, MAX_COURSE_UNITS } from "@/lib/organizingUnits";
@@ -14,18 +15,18 @@ export async function GET() {
   try {
     await dbConnect();
     const courses = await Course.find({})
-      .populate({
-        path: "signatory",
-        select: "firstName lastName deputy",
-        populate: { path: "deputy", select: "name units" },
-      })
-      .populate({
-        path: "signatory2",
-        select: "firstName lastName deputy",
-        populate: { path: "deputy", select: "name units" },
-      })
-      .populate("deputy", "name number units")
-      .sort({ createdAt: -1 });
+      .populate({ path: "signatory", select: "firstName lastName deputy" })
+      .populate({ path: "signatory2", select: "firstName lastName deputy" })
+      .sort({ createdAt: -1 })
+      .lean();
+
+    // Deputy references are hydrated in-app instead of with populate(): the
+    // deputy may live in SQLite while these courses are still in Mongo.
+    await hydrateDeputies(courses, ["signatory.deputy", "signatory2.deputy"], {
+      fields: ["name", "units"],
+    });
+    await hydrateDeputies(courses, ["deputy"], { fields: ["name", "number", "units"] });
+
     return NextResponse.json(courses);
   } catch (err) {
     return NextResponse.json({ error: "Server error" }, { status: 500 });

@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 import dbConnect from '@/lib/dbConnect';
 import Course from '@/models/Course';
 import Enrollment from '@/models/Enrollment';
+import { hydrateDeputies } from '@/lib/db/hydrate';
 import { requireAdmin } from '@/lib/authGuard';
 import { sanitizeUnits, joinUnits, MAX_COURSE_UNITS } from '@/lib/organizingUnits';
 import { recordAuditEvent, AUDIT_ACTIONS, AUDIT_RESOURCE_TYPES } from '@/lib/audit';
@@ -33,21 +34,19 @@ export async function GET(request, { params }) {
     const { id } = await params;
     await dbConnect();
     const course = await Course.findById(id)
-      .populate({
-        path: 'signatory',
-        select: 'firstName lastName deputy',
-        populate: { path: 'deputy', select: 'name units' },
-      })
-      .populate({
-        path: 'signatory2',
-        select: 'firstName lastName deputy',
-        populate: { path: 'deputy', select: 'name units' },
-      })
-      .populate('deputy', 'name number');
+      .populate({ path: 'signatory', select: 'firstName lastName deputy' })
+      .populate({ path: 'signatory2', select: 'firstName lastName deputy' })
+      .lean();
 
     if (!course) {
       return NextResponse.json({ error: 'Course not found' }, { status: 404 });
     }
+
+    // Hydrated in-app so a deputy in SQLite works while the course is in Mongo.
+    await hydrateDeputies(course, ['signatory.deputy', 'signatory2.deputy'], {
+      fields: ['name', 'units'],
+    });
+    await hydrateDeputies(course, ['deputy'], { fields: ['name', 'number'] });
     return NextResponse.json(course);
   } catch (err) {
     return NextResponse.json({ error: 'Failed to fetch course' }, { status: 500 });

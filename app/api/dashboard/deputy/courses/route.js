@@ -3,6 +3,7 @@ import mongoose from "mongoose";
 import dbConnect from "@/lib/dbConnect";
 import Course from "@/models/Course";
 import User from "@/models/User";
+import { hydrateDeputies } from "@/lib/db/hydrate";
 import { generateUniqueCourseCode } from "@/lib/courseCode";
 import { resolveDeputyHead } from "@/lib/deputyAccess";
 import { sanitizeUnits, joinUnits, MAX_COURSE_UNITS } from "@/lib/organizingUnits";
@@ -29,18 +30,14 @@ export async function GET(request, { params }) {
       deputy: access.deputy._id,
       visibility: "DEPUTY",
     })
-      .populate({
-        path: "signatory",
-        select: "firstName lastName deputy",
-        populate: { path: "deputy", select: "name units" },
-      })
-      .populate({
-        path: "signatory2",
-        select: "firstName lastName deputy",
-        populate: { path: "deputy", select: "name units" },
-      })
+      .populate({ path: "signatory", select: "firstName lastName deputy" })
+      .populate({ path: "signatory2", select: "firstName lastName deputy" })
       .sort({ date: -1 })
       .lean();
+
+    await hydrateDeputies(courses, ["signatory.deputy", "signatory2.deputy"], {
+      fields: ["name", "units"],
+    });
 
     return NextResponse.json(courses);
   } catch (err) {
@@ -105,10 +102,8 @@ export async function POST(request) {
     let organizingUnits2 = [];
     let organizingUnit2 = "";
     if (signatory2) {
-      const s2 = await User.findById(signatory2)
-        .select("deputy")
-        .populate("deputy", "name units")
-        .lean();
+      const s2 = await User.findById(signatory2).select("deputy").lean();
+      await hydrateDeputies(s2, ["deputy"], { fields: ["name", "units"] });
       if (!s2) {
         return NextResponse.json({ error: "امضاکننده دوم یافت نشد." }, { status: 400 });
       }

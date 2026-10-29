@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import dbConnect from '@/lib/dbConnect';
 import User from '@/models/User';
+import { hydrateDeputies } from '@/lib/db/hydrate';
 import { requireStaffOrDeputyHead } from '@/lib/authGuard';
 import { escapeRegex } from '@/lib/utils';
 
@@ -26,8 +27,10 @@ export async function GET(request) {
       ],
     })
       .select('firstName lastName deputy')
-      .populate('deputy', 'name units')
-      .limit(10);
+      .limit(10)
+      .lean();
+
+    await hydrateDeputies(users, ['deputy'], { fields: ['name', 'units'] });
 
     return NextResponse.json(users);
   } catch (err) {

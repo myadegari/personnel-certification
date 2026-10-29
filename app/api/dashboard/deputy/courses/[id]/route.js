@@ -5,6 +5,7 @@ import Course from "@/models/Course";
 import Enrollment from "@/models/Enrollment";
 import GuestCertificate from "@/models/GuestCertificate";
 import User from "@/models/User";
+import { hydrateDeputies } from "@/lib/db/hydrate";
 import { resolveDeputyHead } from "@/lib/deputyAccess";
 import { sanitizeUnits, joinUnits, MAX_COURSE_UNITS } from "@/lib/organizingUnits";
 import { requireVerified } from "@/lib/authGuard";
@@ -76,7 +77,8 @@ export async function PUT(request, { params }) {
             { status: 400 }
           );
         }
-        const s2 = await User.findById(s2id).select("deputy").populate("deputy", "name units").lean();
+        const s2 = await User.findById(s2id).select("deputy").lean();
+        await hydrateDeputies(s2, ["deputy"], { fields: ["name", "units"] });
         const allowed2 = new Set([s2?.deputy?.name, ...(s2?.deputy?.units || [])].filter(Boolean));
         if (requested2.some((u) => !allowed2.has(u))) {
           return NextResponse.json(

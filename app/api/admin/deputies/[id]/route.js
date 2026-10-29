@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import mongoose from "mongoose";
 import dbConnect from "@/lib/dbConnect";
-import Deputy from "@/models/Deputy";
+import { deputiesRepository, asDeputy } from "@/lib/db/repositories/deputies";
 import Course from "@/models/Course";
 import User from "@/models/User";
 import { requireAdmin } from "@/lib/authGuard";
@@ -33,11 +33,12 @@ export async function PUT(request, { params }) {
       update.units = units;
     }
 
-    await dbConnect();
-    const updated = await Deputy.findByIdAndUpdate(id, update, { new: true, runValidators: true });
-    if (!updated) {
+    const repository = await deputiesRepository();
+    const row = await repository.updateById(id, update);
+    if (!row) {
       return NextResponse.json({ error: "معاونت یافت نشد." }, { status: 404 });
     }
+    const updated = asDeputy(row);
 
     await recordAuditEvent({
       request,
@@ -83,10 +84,12 @@ export async function DELETE(request, { params }) {
       );
     }
 
-    const deleted = await Deputy.findByIdAndDelete(id);
-    if (!deleted) {
+    const repository = await deputiesRepository();
+    const row = await repository.deleteById(id);
+    if (!row) {
       return NextResponse.json({ error: "معاونت یافت نشد." }, { status: 404 });
     }
+    const deleted = asDeputy(row);
 
     await recordAuditEvent({
       request,
