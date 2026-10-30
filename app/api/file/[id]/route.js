@@ -15,7 +15,8 @@ export async function GET(request, { params }) {
   const { id } = await params;
 
   // Find file and validate ownership
-  const fileRecord = await (await filesRepository()).findById(id);
+  const repository = await filesRepository();
+  const fileRecord = await repository.findById(id);
 
   if (!fileRecord) {
     return NextResponse.json({ error: "File not found or access denied." }, { status: 404 });
@@ -73,7 +74,10 @@ export async function GET(request, { params }) {
 
   fileRecord.presignedUrl = newPresignedUrl;
   fileRecord.expiresAt = newExpiresAt;
-  await fileRecord.save();
+  await repository.updateById(fileRecord._id, {
+    presignedUrl: newPresignedUrl,
+    expiresAt: newExpiresAt,
+  });
 
   return NextResponse.json({
     url: newPresignedUrl,

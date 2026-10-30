@@ -195,7 +195,7 @@ model was cut over lives only in SQLite and is not replayed. On a demo-sized
 dataset the honest recovery is re-seeding; for real data, copy the table back
 (Mongo direction) before flipping.
 
-`repositories/index.js` resolves each model to its backend at call time. Unknown names default to Mongo, so the default deployment is byte-for-byte today's behaviour.
+`repositories/registry.js` resolves each model to its backend at call time. Unknown names default to Mongo, so the default deployment is byte-for-byte today's behaviour.
 
 Consequences:
 
