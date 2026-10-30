@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import mongoose from "mongoose";
 import dbConnect from "@/lib/dbConnect";
 import { enrollmentsRepository } from "@/lib/db/repositories/enrollments";
-import User from "@/models/User";
+import { usersRepository } from "@/lib/db/repositories/users";
 import { coursesRepository } from "@/lib/db/repositories/courses";
 import { guestCertificatesRepository } from "@/lib/db/repositories/guest-certificates";
 import { hydrateDeputies } from "@/lib/db/hydrate";
@@ -81,7 +81,7 @@ export async function PUT(request, { params }) {
             { status: 400 }
           );
         }
-        const s2 = await User.findById(s2id).select("deputy").lean();
+        const s2 = await (await usersRepository()).findById(s2id);
         await hydrateDeputies(s2, ["deputy"], { fields: ["name", "units"] });
         const allowed2 = new Set([s2?.deputy?.name, ...(s2?.deputy?.units || [])].filter(Boolean));
         if (requested2.some((u) => !allowed2.has(u))) {

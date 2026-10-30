@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import dbConnect from "@/lib/dbConnect";
-import User from "@/models/User";
+import { usersRepository } from "@/lib/db/repositories/users";
 import { requireAdmin } from "@/lib/authGuard";
 import { canImpersonate } from "@/lib/roles";
 
@@ -22,7 +22,7 @@ export async function POST(request, { params }) {
     }
 
     await dbConnect();
-    const target = await User.findById(id).select("-password");
+    const target = await (await usersRepository()).findById(id);
     if (!target) {
       return NextResponse.json({ error: "کاربر یافت نشد." }, { status: 404 });
     }

@@ -1,7 +1,7 @@
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/app/api/auth/[...nextauth]/route";
 import dbConnect from "@/lib/dbConnect";
-import User from "@/models/User";
+import { usersRepository } from "@/lib/db/repositories/users";
 import bcrypt from "bcrypt";
 import { recordAuditEvent, AUDIT_ACTIONS, AUDIT_RESOURCE_TYPES } from "@/lib/audit";
 
@@ -27,7 +27,8 @@ export async function POST(request) {
     }
 
     await dbConnect();
-    const user = await User.findById(session.user.id);
+    const repository = await usersRepository();
+    const user = await repository.findById(session.user.id);
     if (!user) return new Response(JSON.stringify({ message: "User not found" }), { status: 404 });
 
     const isMatch = await bcrypt.compare(currentPassword, user.password);
@@ -35,8 +36,9 @@ export async function POST(request) {
       return new Response(JSON.stringify({ message: "رمز عبور فعلی اشتباه است." }), { status: 400 });
     }
 
-    user.password = await bcrypt.hash(newPassword, 10);
-    await user.save();
+    await repository.updateById(user._id, {
+      password: await bcrypt.hash(newPassword, 10),
+    });
 
     await recordAuditEvent({
       request,

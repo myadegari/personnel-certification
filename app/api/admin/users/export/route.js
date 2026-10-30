@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import dbConnect from "@/lib/dbConnect";
-import User from "@/models/User";
+import { usersRepository, withoutPassword } from "@/lib/db/repositories/users";
 import { requireAdmin } from "@/lib/authGuard";
 import { ROLES, isSuperAdmin } from "@/lib/roles";
 import { EXPORT_COLUMNS, buildWorkbook, XLSX_MIME } from "@/lib/xlsx";
@@ -23,7 +23,9 @@ export async function GET(request) {
       }
     }
 
-    const users = await User.find(filter).select("-password").sort({ createdAt: -1 }).lean();
+    const users = (
+      await (await usersRepository()).find(filter, { sort: { createdAt: -1, _id: 1 } })
+    ).map(withoutPassword);
 
     const rows = users.map((u) => ({
       personnelNumber: u.personnelNumber ?? "",

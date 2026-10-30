@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import dbConnect from '@/lib/dbConnect';
-import User from '@/models/User';
+import { usersRepository } from '@/lib/db/repositories/users';
 import { hydrateDeputies } from '@/lib/db/hydrate';
 import { requireStaffOrDeputyHead } from '@/lib/authGuard';
 import { escapeRegex } from '@/lib/utils';
@@ -20,15 +20,15 @@ export async function GET(request) {
 
     await dbConnect();
 
-    const users = await User.find({
-      $or: [
-        { firstName: { $regex: query, $options: 'i' } },
-        { lastName: { $regex: query, $options: 'i' } },
-      ],
-    })
-      .select('firstName lastName deputy')
-      .limit(10)
-      .lean();
+    const users = await (await usersRepository()).find(
+      {
+        $or: [
+          { firstName: { $regex: query, $options: 'i' } },
+          { lastName: { $regex: query, $options: 'i' } },
+        ],
+      },
+      { select: 'firstName lastName deputy', limit: 10 }
+    );
 
     await hydrateDeputies(users, ['deputy'], { fields: ['name', 'units'] });
 

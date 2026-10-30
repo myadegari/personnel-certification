@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import dbConnect from "@/lib/dbConnect";
-import User from "@/models/User";
+import { usersRepository } from "@/lib/db/repositories/users";
 import bcrypt from "bcrypt";
 import { requireAdmin } from "@/lib/authGuard";
 import { canManageUser } from "@/lib/roles";
@@ -60,7 +60,8 @@ export async function POST(request) {
       }
 
       const data = validation.data;
-      const existing = await User.findOne({ personnelNumber: data.personnelNumber });
+      const repository = await usersRepository();
+      const existing = await repository.findOne({ personnelNumber: data.personnelNumber });
 
       if (existing && !canManageUser(actorRole, existing.role)) {
         summary.errors += 1;
@@ -88,7 +89,7 @@ export async function POST(request) {
       try {
         let generatedPassword = null;
         if (existing) {
-          Object.assign(existing, {
+          const patch = {
             firstName: data.firstName,
             lastName: data.lastName,
             nationalId: data.nationalId,
@@ -96,17 +97,17 @@ export async function POST(request) {
             gender: data.gender,
             role: data.role,
             status: data.status,
-          });
+          };
           if (data.password) {
-            existing.password = await bcrypt.hash(data.password, 10);
+            patch.password = await bcrypt.hash(data.password, 10);
           }
-          await existing.save();
+          await repository.updateById(existing._id, patch);
           summary.updated += 1;
           results.push({ line, personnelNumber: data.personnelNumber, status: "updated", errors: [] });
         } else {
           const password = data.password || generateTempPassword();
           if (!data.password) generatedPassword = password;
-          await User.create({
+          await repository.create({
             ...data,
             password: await bcrypt.hash(password, 10),
           });

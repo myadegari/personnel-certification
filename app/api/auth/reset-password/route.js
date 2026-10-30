@@ -1,6 +1,6 @@
 // File: app/api/auth/reset-password/route.js
 import dbConnect from "@/lib/dbConnect";
-import User from "@/models/User";
+import { usersRepository } from "@/lib/db/repositories/users";
 import crypto from "crypto";
 import bcrypt from "bcrypt";
 import { recordAuditEvent, AUDIT_ACTIONS, AUDIT_RESOURCE_TYPES } from "@/lib/audit";
@@ -27,7 +27,8 @@ export async function POST(request) {
     }
 
     // Find the user with a valid, non-expired token (token stored hashed)
-    const user = await User.findOne({
+    const repository = await usersRepository();
+    const user = await repository.findOne({
       resetPasswordToken: hashCode(token),
       resetPasswordExpires: { $gt: Date.now() }, // Check if token is not expired
     });
@@ -38,13 +39,13 @@ export async function POST(request) {
 
     // --- Update the password ---
     const hashedPassword = await bcrypt.hash(password, 10);
-    user.password = hashedPassword;
 
-    // --- Invalidate the token ---
-    user.resetPasswordToken = undefined;
-    user.resetPasswordExpires = undefined;
-
-    await user.save();
+    // --- Update the password and invalidate the token ---
+    await repository.updateById(user._id, {
+      password: hashedPassword,
+      resetPasswordToken: null,
+      resetPasswordExpires: null,
+    });
 
     await recordAuditEvent({
       request,

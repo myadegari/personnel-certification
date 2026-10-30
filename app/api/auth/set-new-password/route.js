@@ -1,7 +1,7 @@
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/app/api/auth/[...nextauth]/route";
 import dbConnect from "@/lib/dbConnect";
-import User from "@/models/User";
+import { usersRepository } from "@/lib/db/repositories/users";
 import bcrypt from "bcrypt";
 import { recordAuditEvent, AUDIT_ACTIONS, AUDIT_RESOURCE_TYPES } from "@/lib/audit";
 
@@ -33,16 +33,18 @@ export async function POST(request) {
     }
 
     await dbConnect();
-    const user = await User.findById(session.user.id);
+    const repository = await usersRepository();
+    const user = await repository.findById(session.user.id);
     if (!user) {
       return Response.json({ message: "کاربر یافت نشد." }, { status: 404 });
     }
 
-    user.password = await bcrypt.hash(newPassword, 10);
-    user.mustChangePassword = false;
-    user.passwordResetRequested = false;
-    user.passwordResetRequestedAt = undefined;
-    await user.save();
+    await repository.updateById(user._id, {
+      password: await bcrypt.hash(newPassword, 10),
+      mustChangePassword: false,
+      passwordResetRequested: false,
+      passwordResetRequestedAt: null,
+    });
 
     await recordAuditEvent({
       request,

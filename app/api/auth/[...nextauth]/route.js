@@ -3,7 +3,7 @@ import NextAuth from "next-auth";
 import CredentialsProvider from "next-auth/providers/credentials";
 import { getServerSession } from "next-auth";
 import dbConnect from "@/lib/dbConnect";
-import User from "@/models/User";
+import { usersRepository } from "@/lib/db/repositories/users";
 import bcrypt from "bcrypt";
 import { isStaffRole, canImpersonate } from "@/lib/roles";
 import { recordAuditEvent, AUDIT_ACTIONS, AUDIT_RESOURCE_TYPES } from "@/lib/audit";
@@ -38,7 +38,7 @@ export const authOptions = {
           return null;
         }
 
-        const user = await User.findOne({
+        const user = await (await usersRepository()).findOne({
           personnelNumber: credentials.personnelNumber,
         });
 
@@ -87,7 +87,7 @@ export const authOptions = {
         if (!targetId || targetId === current.user.id) return null;
 
         await dbConnect();
-        const target = await User.findById(targetId);
+        const target = await (await usersRepository()).findById(targetId);
         if (!target || target.status !== "VERIFIED") return null;
         if (!canImpersonate(current.user.role, target.role)) return null;
 
@@ -125,7 +125,7 @@ export const authOptions = {
 
         const adminId = current.user.impersonatedBy.id;
         await dbConnect();
-        const admin = await User.findById(adminId);
+        const admin = await (await usersRepository()).findById(adminId);
         if (!admin || !isStaffRole(admin.role) || admin.status !== "VERIFIED") {
           return null;
         }
@@ -169,7 +169,9 @@ export const authOptions = {
       // without requiring a re-login. Only pays a DB read while still flagged.
       if (token.mustChangePassword) {
         await dbConnect();
-        const fresh = await User.findById(token.id).select("mustChangePassword").lean();
+        const fresh = await (await usersRepository()).findById(token.id, {
+          select: "mustChangePassword",
+        });
         token.mustChangePassword = !!fresh?.mustChangePassword;
       }
       return token;

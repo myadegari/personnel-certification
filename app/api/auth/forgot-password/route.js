@@ -1,5 +1,5 @@
 import dbConnect from "@/lib/dbConnect";
-import User from "@/models/User";
+import { usersRepository } from "@/lib/db/repositories/users";
 import crypto from "crypto";
 import { sendForgotPasswordEmail } from "@/lib/mailer";
 import { recordAuditEvent, AUDIT_ACTIONS, AUDIT_RESOURCE_TYPES } from "@/lib/audit";
@@ -40,7 +40,8 @@ export async function POST(request) {
       );
     }
 
-    const user = await User.findOne({ email });
+    const repository = await usersRepository();
+    const user = await repository.findOne({ email });
 
     if (!user) {
       return new Response(
@@ -52,10 +53,10 @@ export async function POST(request) {
     }
 
     const resetToken = generateResetCode();
-    user.resetPasswordToken = hashCode(resetToken);
-    user.resetPasswordExpires = Date.now() + 600000; // 10 minutes
-
-    await user.save();
+    await repository.updateById(user._id, {
+      resetPasswordToken: hashCode(resetToken),
+      resetPasswordExpires: new Date(Date.now() + 600000), // 10 minutes
+    });
 
     // Send the raw code to the user - never the stored hash
     await sendForgotPasswordEmail(user.email, resetToken);

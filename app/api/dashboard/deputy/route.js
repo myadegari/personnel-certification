@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import dbConnect from "@/lib/dbConnect";
-import User from "@/models/User";
+import { usersRepository } from "@/lib/db/repositories/users";
 import { coursesRepository } from "@/lib/db/repositories/courses";
 import {
   enrollmentsRepository,
@@ -26,7 +26,7 @@ export async function GET() {
   try {
     await dbConnect();
 
-    const user = await User.findById(session.user.id).lean();
+    const user = await (await usersRepository()).findById(session.user.id);
     // Hydrated in-app: deputies may live in SQLite while users are in Mongo.
     await hydrateDeputies(user, ["headedDeputy"]);
 

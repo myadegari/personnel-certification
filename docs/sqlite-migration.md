@@ -1,6 +1,6 @@
 # Gradual migration: mongoose → SQLite
 
-**Status:** design / not started
+**Status:** phases 0–11 done (every model behind a repository); Phase 12 (decommission) remains
 **Goal:** move persistence from MongoDB to SQLite **one model at a time**, with every step reversible, without changing the HTTP API or breaking the dashboards.
 
 ---
@@ -312,13 +312,13 @@ Order is chosen by coupling, not size: start where a mistake is cheap, end with 
 | 2 | `Indicator` ✅ | 5 | smallest; proves the UNIQUE-constraint translation |
 | 3 | `IndicatorUsage` ✅ | 2 | depends on Enrollment/GuestCertificate only by id, no reads |
 | 4 | `Deputy` ✅ | 11 | isolated master data; first model read through `.populate()` |
-| 5 | `Course` | 42 | first big one; unique `courseCode` exercises the `11000` adapter |
-| 6 | `File` | 18 | shared with the Python service (§10) |
-| 7 | `Certificate` | 10 | append-only index |
-| 8 | `GuestCertificate` | 14 | guest issuance path |
-| 9 | `Enrollment` | 42 | **all 12 pipelines**; dashboards proven here |
-| 10 | `AuditLog` | 6 | append-only; retention cleanup script replaces TTL |
-| 11 | `User` | 52 | auth, roles, last-superadmin invariant — last, when the plumbing is boring |
+| 5 | `Course` ✅ | 42 | first big one; unique `courseCode` exercises the `11000` adapter |
+| 6 | `File` ✅ | 18 | shared with the Python service (§10) |
+| 7 | `Certificate` ✅ | 10 | append-only index |
+| 8 | `GuestCertificate` ✅ | 14 | guest issuance path |
+| 9 | `Enrollment` ✅ | 42 | **all 12 pipelines**; dashboards proven here |
+| 10 | `AuditLog` ✅ | 6 | append-only; retention cleanup script replaces TTL |
+| 11 | `User` ✅ | 52 | auth, roles, last-superadmin invariant — last, when the plumbing is boring |
 
 **Indicator + IndicatorUsage slice (done)** — the first two models carry the whole pattern end to end:
 
@@ -397,7 +397,53 @@ and `dashboard:snapshot --compare` was **identical** before/after the flip for
 against the flipped app (create → auto number 6, update, delete) and the rows
 landed in SQLite only — Mongo stayed at 5.
 
-**Definition of done per model** (all six, no exceptions):
+**User slice (done)** — the auth path, and the last model cut over:
+
+```
+lib/db/repositories/users.js   usersRepository() · asUser() · withoutPassword() · asProfile()
+lib/userService.js             create/update/delete + signatures through the repository
+lib/db/migrations/005_users.sql three natural-key UNIQUE indexes; TTL has no SQLite equivalent
+lib/db/repositories/users.parity.test.js  CRUD, enums, regex, reset-token expiry
+```
+
+Every route and helper that read `User` directly now goes through the
+repository: the credentials and impersonation providers, `userService`, the
+password endpoints, the admin user list/search/export/import/status/temp-password
+routes, both dashboards, deputy access, certificate issuance, and the
+enrollments bulk/approve paths. `user.save()` became `updateById(id, patch)`; a
+field mongoose used to set to `undefined` (an `$unset`) is written as `null`,
+and both stores read it back as `null`.
+
+Three traps this slice added:
+
+- **SQLite's projection is inclusion-only, so exclusion selects cannot move.**
+  Five call sites used `.select("-password")` or
+  `.select("-password -resetPasswordToken -resetPasswordExpires")`;
+  `withoutPassword()` / `asProfile()` do the same job as an explicit field
+  strip, which is what `parseSelect` can express on either backend.
+- **A user list needs an `_id` tiebreaker.** The seeded accounts share a
+  `createdAt` millisecond, and Mongo and SQLite ordered those ties differently —
+  the same flap the top-courses fix caught. The admin users route (pagination),
+  the admin dashboard (recent users) and the export now sort with `_id: 1`.
+- **`node:sqlite` reports unique violations differently.** `next dev` runs the
+  server on Node (26 here), so the driver falls back to `node:sqlite`, whose
+  error is `ERR_SQLITE_ERROR` with `errcode: 2067` — not bun's
+  `SQLITE_CONSTRAINT_UNIQUE`. `translateSqliteError` recognised only the bun
+  shape, so a duplicate personnel number reached the 500 handler instead of the
+  409 duplicate-key branch. It now accepts both shapes, pinned by
+  `lib/db/errors.test.js`; the SQLite-only parity tests had hidden it because
+  they run under Bun.
+
+Verified for User on the demo seed (same data both sides, no re-seed between
+snapshots): `bun test` green (**149 pass, 0 fail**; the User parity file runs all
+14 tests against a real Mongo), `migrate:model --model User` copied 22/22 rows,
+and `dashboard:snapshot --compare` was **identical** before/after the flip. A
+25-check pass over the flipped app exercised login, profile, admin
+list/search/sort/export/reset-badges, impersonation, create → duplicate (409) →
+request reset → temp password → delete, and the password endpoints' rejections.
+Mongo stayed at 22 users throughout — reads and writes landed in SQLite only.
+
+**Definition of done per model** (all ten, no exceptions):
 1. Tier 1/2 methods used by its call sites exist and are tested
 2. SQLite implementation + parity tests green
 3. `scripts/migrate-collection.js <model>` copies data, counts match

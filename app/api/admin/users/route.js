@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import dbConnect from '@/lib/dbConnect';
-import User from '@/models/User';
+import { usersRepository, withoutPassword } from '@/lib/db/repositories/users';
 import { requireAdmin } from '@/lib/authGuard';
 import { ROLES, isSuperAdmin, isValidRole } from '@/lib/roles';
 import { recordAuditEvent, AUDIT_ACTIONS, AUDIT_RESOURCE_TYPES } from '@/lib/audit';
@@ -62,10 +62,12 @@ function buildUserFilter(session, searchParams) {
 function buildSort(searchParams) {
   const sort = searchParams.get('sort');
   const order = searchParams.get('order') === 'asc' ? 1 : -1;
+  // `_id` breaks ties so two requests (and the two backends) agree on the
+  // order of users sharing a timestamp or name — pagination depends on it.
   if (sort && SORTABLE_FIELDS.includes(sort)) {
-    return { [sort]: order };
+    return { [sort]: order, _id: 1 };
   }
-  return { createdAt: -1 };
+  return { createdAt: -1, _id: 1 };
 }
 
 // GET: Fetch users with pagination, search, filtering and sorting
@@ -84,8 +86,11 @@ export async function GET(request) {
     const filter = buildUserFilter(session, searchParams);
     const sort = buildSort(searchParams);
 
-    const users = await User.find(filter).select('-password').skip(skip).limit(limit).sort(sort);
-    const totalUsers = await User.countDocuments(filter);
+    const repository = await usersRepository();
+    const users = (
+      await repository.find(filter, { sort, skip, limit })
+    ).map(withoutPassword);
+    const totalUsers = await repository.count(filter);
     const pageCount = Math.ceil(totalUsers / limit);
 
     return NextResponse.json({

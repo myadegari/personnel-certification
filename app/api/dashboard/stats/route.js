@@ -4,7 +4,7 @@ import dbConnect from "@/lib/dbConnect";
 import { enrollmentsRepository, LIVE_ENROLLMENT_FILTER } from "@/lib/db/repositories/enrollments";
 import { coursesRepository } from "@/lib/db/repositories/courses";
 import mongoose from "mongoose";
-import User from "@/models/User";
+import { usersRepository } from "@/lib/db/repositories/users";
 
 export async function GET(request) {
   try {
@@ -31,7 +31,7 @@ export async function GET(request) {
     const startTimestamp = startTimestampStr ? parseInt(startTimestampStr, 10) : null;
     const endTimestamp = endTimestampStr ? parseInt(endTimestampStr, 10) : null;
 
-    const dbUser = await User.findById(session.user.id);
+    const dbUser = await (await usersRepository()).findById(session.user.id);
     const matchFilter = {
       user: dbUser._id,
       status: "APPROVED",

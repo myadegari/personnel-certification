@@ -2,7 +2,7 @@
 import { getServerSession } from "next-auth";
 import { authOptions } from "../auth/[...nextauth]/route";
 import dbConnect from "@/lib/dbConnect";
-import User from "@/models/User";
+import { asProfile, usersRepository } from "@/lib/db/repositories/users";
 import { coursesRepository } from "@/lib/db/repositories/courses";
 
 export async function GET() {
@@ -10,7 +10,7 @@ export async function GET() {
   if (!session) return new Response(JSON.stringify({ message: "Unauthorized" }), { status: 401 });
 
   await dbConnect();
-  const user = await User.findById(session.user.id).select('-password -resetPasswordToken -resetPasswordExpires').lean();
+  const user = asProfile(await (await usersRepository()).findById(session.user.id));
   if (!user) return new Response(JSON.stringify({ message: "User not found" }), { status: 404 });
   delete user.profileImage;
 

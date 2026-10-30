@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import dbConnect from "@/lib/dbConnect";
-import User from "@/models/User";
+import { usersRepository } from "@/lib/db/repositories/users";
 import { requireAdmin } from "@/lib/authGuard";
 import { ROLES, isSuperAdmin } from "@/lib/roles";
 
@@ -13,10 +13,11 @@ export async function GET() {
   try {
     await dbConnect();
     const scope = isSuperAdmin(session.user.role) ? {} : { role: ROLES.USER };
+    const repository = await usersRepository();
 
     const [requested, temp] = await Promise.all([
-      User.countDocuments({ ...scope, passwordResetRequested: true }),
-      User.countDocuments({ ...scope, mustChangePassword: true }),
+      repository.count({ ...scope, passwordResetRequested: true }),
+      repository.count({ ...scope, mustChangePassword: true }),
     ]);
 
     return NextResponse.json({ requested, temp });

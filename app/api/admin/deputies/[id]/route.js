@@ -3,7 +3,7 @@ import mongoose from "mongoose";
 import dbConnect from "@/lib/dbConnect";
 import { deputiesRepository, asDeputy } from "@/lib/db/repositories/deputies";
 import { coursesRepository } from "@/lib/db/repositories/courses";
-import User from "@/models/User";
+import { usersRepository } from "@/lib/db/repositories/users";
 import { requireAdmin } from "@/lib/authGuard";
 import { sanitizeUnits, MAX_DEPUTY_UNITS } from "@/lib/organizingUnits";
 import { recordAuditEvent, AUDIT_ACTIONS, AUDIT_RESOURCE_TYPES } from "@/lib/audit";
@@ -75,7 +75,7 @@ export async function DELETE(request, { params }) {
 
     const [courseCount, userCount] = await Promise.all([
       (await coursesRepository()).count({ deputy: id }),
-      User.countDocuments({ deputy: id }),
+      (await usersRepository()).count({ deputy: id }),
     ]);
     if (courseCount > 0 || userCount > 0) {
       return NextResponse.json(

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import mongoose from "mongoose";
 import dbConnect from "@/lib/dbConnect";
-import User from "@/models/User";
+import { usersRepository } from "@/lib/db/repositories/users";
 import { coursesRepository } from "@/lib/db/repositories/courses";
 import { hydrateDeputies, hydrateUsers } from "@/lib/db/hydrate";
 import { generateUniqueCourseCode } from "@/lib/courseCode";
@@ -76,7 +76,7 @@ export async function POST(request) {
     // Signatory defaults to the deputy head themself (mirrors the form's
     // default); still validated below against a real user.
     const signatory = toObjectIdOrNull(body?.signatory) || String(session.user.id);
-    const signatoryUser = await User.findById(signatory).select("_id").lean();
+    const signatoryUser = await (await usersRepository()).findById(signatory);
     if (!signatoryUser) {
       return NextResponse.json({ error: "امضاکننده یافت نشد." }, { status: 400 });
     }
@@ -103,7 +103,7 @@ export async function POST(request) {
     let organizingUnits2 = [];
     let organizingUnit2 = "";
     if (signatory2) {
-      const s2 = await User.findById(signatory2).select("deputy").lean();
+      const s2 = await (await usersRepository()).findById(signatory2);
       await hydrateDeputies(s2, ["deputy"], { fields: ["name", "units"] });
       if (!s2) {
         return NextResponse.json({ error: "امضاکننده دوم یافت نشد." }, { status: 400 });

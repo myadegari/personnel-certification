@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import dbConnect from "@/lib/dbConnect";
-import User from "@/models/User";
+import { usersRepository } from "@/lib/db/repositories/users";
 import { filesRepository } from "@/lib/db/repositories/files";
 import { requireAdmin } from "@/lib/authGuard";
 import { uploadUserSignature } from "@/lib/signatureUpload";
@@ -23,7 +23,10 @@ export async function POST(request, { params }) {
 
     await dbConnect();
 
-    const targetUser = await User.findById(id).select("personnelNumber role signatureImage");
+    const repository = await usersRepository();
+    const targetUser = await repository.findById(id, {
+      select: "personnelNumber role signatureImage",
+    });
     if (!targetUser) {
       return NextResponse.json({ error: "User not found" }, { status: 404 });
     }
@@ -39,7 +42,7 @@ export async function POST(request, { params }) {
         return NextResponse.json({ error: "Selected media not found" }, { status: 404 });
       }
       targetUser.signatureImage = fileRecord._id;
-      await targetUser.save();
+      await repository.updateById(targetUser._id, { signatureImage: fileRecord._id });
       await recordAuditEvent({
         request,
         session,
@@ -51,7 +54,9 @@ export async function POST(request, { params }) {
       return NextResponse.json({ file: fileRecord, url: fileRecord._id });
     }
 
-    const fileRecord = await uploadUserSignature(targetUser, file);
+    const fileRecord = await uploadUserSignature(targetUser, file, {
+      userRepository: repository,
+    });
 
     await recordAuditEvent({
       request,

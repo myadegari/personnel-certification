@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import dbConnect from "@/lib/dbConnect";
 import { enrollmentsRepository } from "@/lib/db/repositories/enrollments";
-import User from "@/models/User";
+import { usersRepository } from "@/lib/db/repositories/users";
 import { coursesRepository } from "@/lib/db/repositories/courses";
 import { hydrateDeputies, hydrateUsers } from "@/lib/db/hydrate";
 import { processCertificateGeneration } from "@/lib/certificateService";
@@ -52,7 +52,7 @@ export async function PUT(request, { params }) {
 
     // --- Certificate Generation Logic ---
     if (status === "APPROVED" && previousStatus !== "APPROVED") {
-      const user = await User.findById(enrollment.user).lean();
+      const user = await (await usersRepository()).findById(enrollment.user);
       const course = await (await coursesRepository()).findById(enrollment.course);
       if (course) {
         // populate() cannot cross stores; resolve the joins here instead.

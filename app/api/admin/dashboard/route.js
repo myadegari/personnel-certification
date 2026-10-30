@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import dbConnect from "@/lib/dbConnect";
-import User from "@/models/User";
+import { usersRepository } from "@/lib/db/repositories/users";
 import { coursesRepository } from "@/lib/db/repositories/courses";
 import {
   enrollmentsRepository,
@@ -33,10 +33,11 @@ export async function GET() {
 
     const courseRepository = await coursesRepository();
     const enrollmentRepository = await enrollmentsRepository();
+    const userRepository = await usersRepository();
 
     const [userCount, courseCount, enrollmentCount, pendingEnrollments, certificatesIssued] =
       await Promise.all([
-        User.countDocuments(),
+        userRepository.count(),
         courseRepository.count(),
         enrollmentRepository.count(),
         enrollmentRepository.count({ status: "PENDING" }),
@@ -87,11 +88,16 @@ export async function GET() {
         .find({}, { sort: { createdAt: -1 }, limit: 6 })
         .then((rows) => hydrateUsers(rows, ["user"], { fields: ["firstName", "lastName"] }))
         .then((rows) => hydrateCourses(rows, ["course"], { fields: ["name"] })),
-      User.find()
-        .sort({ createdAt: -1 })
-        .limit(4)
-        .select("firstName lastName role createdAt")
-        .lean(),
+      userRepository.find(
+        {},
+        {
+          // `_id` tiebreaker: seeded users share a timestamp, and Mongo and
+          // SQLite otherwise return ties in different orders (snapshot flap).
+          sort: { createdAt: -1, _id: 1 },
+          limit: 4,
+          select: "firstName lastName role createdAt",
+        }
+      ),
     ]);
 
     const activity = [

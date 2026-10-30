@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import dbConnect from "@/lib/dbConnect";
-import User from "@/models/User";
+import { usersRepository } from "@/lib/db/repositories/users";
 import { sendAdminNotificationEmail } from "@/lib/mailer";
 import { requireAdmin } from "@/lib/authGuard";
 import { canManageUser } from "@/lib/roles";
@@ -29,7 +29,8 @@ export async function POST(request) {
       );
     }
 
-    const user = await User.findById(userId);
+    const repository = await usersRepository();
+    const user = await repository.findById(userId);
 
     if (!user) {
       return NextResponse.json({ message: "کاربر یافت نشد." }, { status: 404 });
@@ -53,11 +54,10 @@ export async function POST(request) {
 
     // Mutate the database first...
     if (status === "VERIFIED") {
-      user.status = "VERIFIED";
-      await user.save();
+      await repository.updateById(user._id, { status: "VERIFIED" });
     } else {
       // rejected
-      await User.findByIdAndDelete(userId);
+      await repository.deleteById(userId);
     }
 
     // ...then notify the user by email

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import crypto from "crypto";
 import bcrypt from "bcrypt";
 import dbConnect from "@/lib/dbConnect";
-import User from "@/models/User";
+import { usersRepository } from "@/lib/db/repositories/users";
 import { requireAdmin } from "@/lib/authGuard";
 import { canManageUser } from "@/lib/roles";
 import { recordAuditEvent, AUDIT_ACTIONS, AUDIT_RESOURCE_TYPES } from "@/lib/audit";
@@ -29,7 +29,8 @@ export async function POST(request, { params }) {
     const body = await request.json().catch(() => ({}));
 
     await dbConnect();
-    const user = await User.findById(id);
+    const repository = await usersRepository();
+    const user = await repository.findById(id);
     if (!user) {
       return NextResponse.json({ error: "User not found" }, { status: 404 });
     }
@@ -53,11 +54,12 @@ export async function POST(request, { params }) {
       tempPassword = generateTempPassword();
     }
 
-    user.password = await bcrypt.hash(tempPassword, 10);
-    user.mustChangePassword = true;
-    user.passwordResetRequested = false;
-    user.passwordResetRequestedAt = undefined;
-    await user.save();
+    await repository.updateById(user._id, {
+      password: await bcrypt.hash(tempPassword, 10),
+      mustChangePassword: true,
+      passwordResetRequested: false,
+      passwordResetRequestedAt: null,
+    });
 
     await recordAuditEvent({
       request,

@@ -1,5 +1,5 @@
 import dbConnect from "@/lib/dbConnect";
-import User from "@/models/User";
+import { usersRepository } from "@/lib/db/repositories/users";
 import { recordAuditEvent, AUDIT_ACTIONS, AUDIT_RESOURCE_TYPES } from "@/lib/audit";
 
 // Offline "forgot password": instead of emailing an OTP, the user flags their
@@ -22,7 +22,8 @@ export async function POST(request) {
     }
 
     const query = personnelNumber ? { personnelNumber } : { email };
-    const user = await User.findOne(query);
+    const repository = await usersRepository();
+    const user = await repository.findOne(query);
 
     // Always answer the same way so this can't be used to enumerate accounts.
     const generic = {
@@ -35,9 +36,10 @@ export async function POST(request) {
     }
 
     if (!user.passwordResetRequested) {
-      user.passwordResetRequested = true;
-      user.passwordResetRequestedAt = new Date();
-      await user.save();
+      await repository.updateById(user._id, {
+        passwordResetRequested: true,
+        passwordResetRequestedAt: new Date(),
+      });
 
       await recordAuditEvent({
         request,

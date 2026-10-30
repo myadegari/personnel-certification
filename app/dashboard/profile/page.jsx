@@ -3,16 +3,14 @@ import { getServerSession } from "next-auth";
 import { redirect } from "next/navigation";
 import { authOptions } from "../../api/auth/[...nextauth]/route";
 import dbConnect from "@/lib/dbConnect";
-import User from "@/models/User";
+import { asProfile, usersRepository } from "@/lib/db/repositories/users";
 import ProfileSummary from "@/components/ProfileSummary";
 import ChangePasswordForm from "@/components/ChangePasswordForm";
 import PageHeader from "@/components/admin/ui/PageHeader";
 
 async function getUserData(userId) {
   await dbConnect();
-  const user = await User.findById(userId)
-    .select('-password -resetPasswordToken -resetPasswordExpires')
-    .lean();
+  const user = asProfile(await (await usersRepository()).findById(userId));
   return JSON.parse(JSON.stringify(user));
 }
 
