@@ -49,6 +49,11 @@ COPY --from=builder --chown=bun:bun /app/scripts ./scripts
 COPY --from=builder --chown=bun:bun /app/lib ./lib
 COPY --from=builder --chown=bun:bun /app/models ./models
 
+# Shared SQLite file mount (SQLITE_PATH=/data/app.db). A named volume inherits
+# the ownership of the directory it covers, so the container user can create
+# and migrate the database on first boot.
+RUN mkdir -p /data && chown bun:bun /data
+
 USER bun
 
 ENV PORT=3000 \

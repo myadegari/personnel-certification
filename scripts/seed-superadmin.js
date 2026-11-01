@@ -1,6 +1,8 @@
-import mongoose from "mongoose";
 import bcrypt from "bcrypt";
-import User from "../models/User.js";
+import { disconnectDb } from "../lib/dbConnect.js";
+import { closeSqlite } from "../lib/db/sqlite-client.js";
+import { allSqlite } from "../lib/db/repositories/registry.js";
+import { usersRepository } from "../lib/db/repositories/users.js";
 
 function required(name) {
   const value = process.env[name]?.trim();
@@ -9,17 +11,23 @@ function required(name) {
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function connectWithRetry(url, { attempts = 10, delayMs = 3000 } = {}) {
+// Works on either backend: the repository resolves Mongo or SQLite, and the
+// retries cover a database that is still starting (the demo's SQLite file needs
+// no waiting, but a Mongo deployment did).
+async function readyRepository({ attempts = 10, delayMs = 3000 } = {}) {
   let lastError;
   for (let attempt = 1; attempt <= attempts; attempt += 1) {
     try {
-      await mongoose.connect(url, { bufferCommands: false, serverSelectionTimeoutMS: delayMs });
-      return;
+      const repository = await usersRepository();
+      await repository.count();
+      return repository;
     } catch (error) {
       lastError = error;
-      console.warn(
-        `Database not ready (attempt ${attempt}/${attempts}): ${error.message || error}`
-      );
+      if (!allSqlite()) {
+        console.warn(
+          `Database not ready (attempt ${attempt}/${attempts}): ${error.message || error}`
+        );
+      }
       if (attempt < attempts) {
         await sleep(delayMs);
       }
@@ -51,31 +59,27 @@ async function main() {
     throw new Error("SUPERADMIN_GENDER must be Male or Female.");
   }
 
-  const mongoUrl = process.env.MONGODB_URL?.trim();
-  if (!mongoUrl) {
-    throw new Error("MONGODB_URL environment variable is not set.");
-  }
-
-  await connectWithRetry(mongoUrl);
+  const users = await readyRepository();
 
   const hashedPassword = await bcrypt.hash(password, 10);
-  const existing = await User.findOne({ personnelNumber });
+  const existing = await users.findOne({ personnelNumber });
 
   if (existing) {
-    existing.firstName = firstName;
-    existing.lastName = lastName;
-    existing.email = email;
-    existing.nationalId = nationalId;
-    existing.gender = gender;
-    existing.role = "SUPERADMIN";
-    existing.status = "VERIFIED";
-    existing.password = hashedPassword;
-    await existing.save();
+    await users.updateById(existing._id, {
+      firstName,
+      lastName,
+      email,
+      nationalId,
+      gender,
+      role: "SUPERADMIN",
+      status: "VERIFIED",
+      password: hashedPassword,
+    });
     console.log(`Superadmin updated: ${personnelNumber}`);
     return;
   }
 
-  await User.create({
+  await users.create({
     personnelNumber,
     firstName,
     lastName,
@@ -93,7 +97,9 @@ async function main() {
 main()
   .catch((error) => {
     console.error(`Superadmin seed failed: ${error.message || error}`);
+    process.exitCode = 1;
   })
   .finally(async () => {
-    await mongoose.connection.close();
+    await disconnectDb();
+    closeSqlite();
   });

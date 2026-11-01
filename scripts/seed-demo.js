@@ -23,9 +23,11 @@
 //
 //   docker compose … exec -T -e DEMO_SEED=1 nextjs bun run seed:demo
 //
-// Requires MONGODB_URL and the STORAGE_* variables (it uploads the demo
-// signature/stamp assets). Demo assets live in scripts/demo-assets/ and are
-// copied into the image by the Dockerfile.
+// Requires the STORAGE_* variables (it uploads the demo signature/stamp
+// assets). Every write goes through the repositories, so the same script seeds
+// a Mongo deployment or a SQLite one (`SQLITE_MODELS=*`, which is what the
+// public demo runs). Demo assets live in scripts/demo-assets/ and are copied
+// into the image by the Dockerfile.
 //
 // All demo accounts share the password below — it is intentionally public and
 // shown on the login page when built with NEXT_PUBLIC_DEMO_MODE=true.
@@ -33,19 +35,22 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
-import mongoose from "mongoose";
 import bcrypt from "bcrypt";
 
-import User from "../models/User.js";
 import { deputiesRepository, asDeputy } from "../lib/db/repositories/deputies.js";
-import Course from "../models/Course.js";
-import Enrollment from "../models/Enrollment.js";
-import GuestCertificate from "../models/GuestCertificate.js";
-import Certificate from "../models/Certificate.js";
+import { usersRepository } from "../lib/db/repositories/users.js";
+import { coursesRepository } from "../lib/db/repositories/courses.js";
+import { enrollmentsRepository } from "../lib/db/repositories/enrollments.js";
+import { guestCertificatesRepository } from "../lib/db/repositories/guest-certificates.js";
+import { certificatesRepository } from "../lib/db/repositories/certificates.js";
+import { filesRepository } from "../lib/db/repositories/files.js";
+import { auditLogsRepository } from "../lib/db/repositories/audit-logs.js";
 import { indicatorsRepository } from "../lib/db/repositories/indicators.js";
 import { indicatorUsagesRepository } from "../lib/db/repositories/indicator-usages.js";
-import AuditLog from "../models/AuditLog.js";
-import File from "../models/File.js";
+import { hydrateDeputies, hydrateUsers } from "../lib/db/hydrate.js";
+import { allSqlite } from "../lib/db/repositories/registry.js";
+import { getSqlite, closeSqlite } from "../lib/db/sqlite-client.js";
+import { disconnectDb } from "../lib/dbConnect.js";
 
 import { ensureBucket, putBuffer, getPresignedUrl } from "../lib/storage.js";
 import { PRESIGN_EXPIRY_SECONDS } from "../lib/uploadService.js";
@@ -58,15 +63,19 @@ const ASSETS_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "demo
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function connectWithRetry(url, { attempts = 15, delayMs = 3000 } = {}) {
+// Opens whichever backend the repositories resolve and proves it answers.
+// SQLite needs no waiting; the retries cover a Mongo deployment still starting.
+async function connectWithRetry({ attempts = 15, delayMs = 3000 } = {}) {
   let lastError;
   for (let attempt = 1; attempt <= attempts; attempt += 1) {
     try {
-      await mongoose.connect(url, { bufferCommands: false, serverSelectionTimeoutMS: delayMs });
+      await (await usersRepository()).count();
       return;
     } catch (error) {
       lastError = error;
-      console.warn(`Database not ready (attempt ${attempt}/${attempts}): ${error.message || error}`);
+      if (!allSqlite()) {
+        console.warn(`Database not ready (attempt ${attempt}/${attempts}): ${error.message || error}`);
+      }
       if (attempt < attempts) await sleep(delayMs);
     }
   }
@@ -216,7 +225,7 @@ async function registerAsset({ assetFile, bucket, objectName, userId, title }) {
     objectName,
     expiresInSeconds: PRESIGN_EXPIRY_SECONDS,
   });
-  return File.create({
+  return (await filesRepository()).create({
     userId,
     bucket,
     objectName,
@@ -241,26 +250,36 @@ async function main() {
     return;
   }
 
-  const mongoUrl = process.env.MONGODB_URL?.trim();
-  if (!mongoUrl) throw new Error("MONGODB_URL is not set.");
   for (const name of ["STORAGE_ENDPOINT", "STORAGE_ACCESS_KEY", "STORAGE_SECRET_KEY"]) {
     if (!process.env[name]) throw new Error(`${name} is not set (demo assets need object storage).`);
   }
 
-  await connectWithRetry(mongoUrl);
+  await connectWithRetry();
   console.log("Connected. Wiping previous demo data…");
+
+  const userRepository = await usersRepository();
+  const courseRepository = await coursesRepository();
+  const enrollmentRepository = await enrollmentsRepository();
+  const guestRepository = await guestCertificatesRepository();
+  const certificateRepository = await certificatesRepository();
+  const fileRepository = await filesRepository();
+  const auditLogRepository = await auditLogsRepository();
 
   // Children first so no reference outlives its target.
   await Promise.all([
-    AuditLog.deleteMany({}),
-    Certificate.deleteMany({}),
-    GuestCertificate.deleteMany({}),
-    Enrollment.deleteMany({}),
-    Course.deleteMany({}),
-    File.deleteMany({}),
-    User.deleteMany({}),
+    auditLogRepository.deleteMany({}),
+    certificateRepository.deleteMany({}),
+    guestRepository.deleteMany({}),
+    enrollmentRepository.deleteMany({}),
+    courseRepository.deleteMany({}),
+    fileRepository.deleteMany({}),
+    userRepository.deleteMany({}),
   ]);
-  await mongoose.connection.collection("job_statuses").deleteMany({});
+  if (allSqlite()) {
+    // Statuses are opaque worker bookkeeping; the legacy Mongo probe has no
+    // equivalent row to leave behind once the pipeline is dormant.
+    (await getSqlite()).prepare("DELETE FROM job_statuses").run();
+  }
   // Counters go through the repository so the wipe also clears them when the
   // Indicator model is cut over to SQLite (SQLITE_MODELS).
   await (await indicatorsRepository()).clear();
@@ -285,7 +304,7 @@ async function main() {
 
   // --- Users --------------------------------------------------------------
   const passwordHash = await bcrypt.hash(DEMO_PASSWORD, 10);
-  const users = await User.create(
+  const users = await userRepository.createMany(
     USERS.map((u) => ({
       personnelNumber: u.p,
       nationalId: nationalIdGenerator(),
@@ -318,8 +337,8 @@ async function main() {
       title: `امضای ${def.first} ${def.last}`,
     });
     signatures[def.p] = file;
+    await userRepository.updateById(owner._id, { signatureImage: file._id });
     owner.signatureImage = file._id;
-    await owner.save();
   }
 
   // --- Stamps (one per teaching deputy, cycle the two generated seals) ----
@@ -339,7 +358,7 @@ async function main() {
   // --- Courses ------------------------------------------------------------
   const primarySignatory = byNumber["3001"];
   const secondarySignatory = byNumber["3002"];
-  const courses = await Course.create(
+  const courses = await courseRepository.createMany(
     COURSES.map((c) => {
       const deputy = deputies[c.deputy];
       const date = c.daysAgo != null ? daysFromNow(-c.daysAgo) : daysFromNow(c.daysInFuture);
@@ -365,15 +384,21 @@ async function main() {
   );
   console.log(`Courses: ${courses.length}`);
 
-  // Signatory-scoped fields must be populated for issuance/render.
-  const coursesWithPopulated = await Course.find({})
-    .populate("deputy signatory signatory2")
-    .sort({ _id: 1 });
+  // Signatory-scoped fields must be resolved for issuance/render. populate()
+  // cannot cross stores, so hydration does the join through the repositories.
+  const coursesWithPopulated = await courseRepository.find({});
+  await hydrateDeputies(coursesWithPopulated, ["deputy"]);
+  await hydrateUsers(coursesWithPopulated, ["signatory", "signatory2"], {
+    fields: ["gender", "firstName", "lastName", "nationalId", "signatureImage"],
+  });
+  // Keyed by course code: SQLite ids sort like insertion order only within a
+  // second, so array position is not a safe way to find the created course.
+  const courseByCode = Object.fromEntries(coursesWithPopulated.map((c) => [c.courseCode, c]));
 
   // --- Enrollments + certificates ----------------------------------------
   let issued = 0;
   for (const [indexText, plan] of Object.entries(ENROLLMENTS)) {
-    const course = coursesWithPopulated[Number(indexText)];
+    const course = courseByCode[COURSES[Number(indexText)].code];
     if (!course) continue;
 
     for (const p of plan.issued || []) {
@@ -381,7 +406,7 @@ async function main() {
       if (!result.skipped) issued += 1;
     }
     for (const p of plan.pending || []) {
-      await Enrollment.create({
+      await enrollmentRepository.create({
         user: byNumber[p]._id,
         course: course._id,
         status: "PENDING",
@@ -389,7 +414,7 @@ async function main() {
       });
     }
     for (const p of plan.rejected || []) {
-      await Enrollment.create({
+      await enrollmentRepository.create({
         user: byNumber[p]._id,
         course: course._id,
         status: "REJECTED",
@@ -402,7 +427,7 @@ async function main() {
   // --- Guest certificates -------------------------------------------------
   let guestIssued = 0;
   for (const [indexText, guests] of Object.entries(GUESTS)) {
-    const course = coursesWithPopulated[Number(indexText)];
+    const course = courseByCode[COURSES[Number(indexText)].code];
     if (!course) continue;
     // Public courses are issued by staff; DEPUTY courses by that deputy's head.
     const actor =
@@ -428,7 +453,7 @@ async function main() {
     ip: "127.0.0.1",
     userAgent: "Demo Seed",
   });
-  await AuditLog.insertMany([
+  await auditLogRepository.createMany([
     { ...loginActor("1000"), action: AUDIT_ACTIONS.LOGIN, resourceType: AUDIT_RESOURCE_TYPES.AUTH },
     { ...loginActor("1001"), action: AUDIT_ACTIONS.LOGIN, resourceType: AUDIT_RESOURCE_TYPES.AUTH },
     { ...loginActor("1001"), action: AUDIT_ACTIONS.USER_CREATE, resourceType: AUDIT_RESOURCE_TYPES.USER, metadata: { name: "پرسنل نمونه", role: "USER", personnelNumber: "4001" } },
@@ -445,13 +470,13 @@ async function main() {
 
   const finalCounts = {
     deputies: await deputyRepository.count(),
-    users: await User.countDocuments(),
-    courses: await Course.countDocuments(),
-    enrollments: await Enrollment.countDocuments(),
-    certificates: await Certificate.countDocuments(),
-    guestCertificates: await GuestCertificate.countDocuments(),
-    files: await File.countDocuments(),
-    auditLogs: await AuditLog.countDocuments(),
+    users: await userRepository.count(),
+    courses: await courseRepository.count(),
+    enrollments: await enrollmentRepository.count(),
+    certificates: await certificateRepository.count(),
+    guestCertificates: await guestRepository.count(),
+    files: await fileRepository.count(),
+    auditLogs: await auditLogRepository.count(),
   };
   console.log("Demo seed complete:", JSON.stringify(finalCounts, null, 2));
   console.log(`Login password for every demo account: ${DEMO_PASSWORD}`);
@@ -463,5 +488,6 @@ main()
     process.exitCode = 1;
   })
   .finally(async () => {
-    await mongoose.connection.close();
+    await disconnectDb();
+    closeSqlite();
   });

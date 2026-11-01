@@ -452,11 +452,19 @@ Mongo stayed at 22 users throughout — reads and writes landed in SQLite only.
 6. rollback rehearsed: remove from `SQLITE_MODELS`, restart, data still in Mongo
 
 ### Phase 12 — Decommission
-- [ ] `scripts/seed-demo.js`, `seed-superadmin.js`, maintenance scripts → repositories (28 + ~25 sites)
+- [x] `scripts/seed-demo.js`, `seed-superadmin.js`, maintenance scripts → repositories (28 + ~25 sites)
 - [ ] delete `models/*.js`, `lib/dbConnect.js`, drop `mongoose` from `package.json`
-- [ ] compose: remove `mongo` service, healthcheck, `mongodb_data`, `MONGO_ROOT_*`; add `app_db` volume + `SQLITE_PATH`
-- [ ] `.env.demo.example` / `.env.example`: `MONGODB_URL` → `SQLITE_PATH`
-- [ ] README + demo docs
+- [x] compose: remove `mongo` service, healthcheck, `mongodb_data`, `MONGO_ROOT_*`; add `app_db` volume + `SQLITE_PATH`
+- [x] `.env.demo.example`: `MONGODB_URL`/`MONGO_ROOT_*` → nothing (SQLite needs no credentials)
+- [x] README + demo docs (`demo/README.md`)
+
+**Status:** the demo deployment runs fully on SQLite (`SQLITE_MODELS=*`,
+`SQLITE_PATH=/data/app.db` on the shared `app_db` volume, Python reads the same
+file). What remains unchecked is deleting the Mongo *code*: the dev stack
+(`docker-compose.yml`) still uses Mongo, and every backend resolves through
+`backendFor()`, so dropping mongoose now would delete a working, tested path
+for no demo gain. Removing the `mongo:8` image from the demo stack saves the
+image's ~800 MB on the VPS disk and its ~250–300 MB of RAM at runtime.
 
 Image effect: `mongo:8` disappears → **3.28 GB → 2.13 GB** (−35%), and ~250–300 MB of RAM freed on an 814 MB box.
 
@@ -473,15 +481,16 @@ Smaller, but it shares data with the web app — `fileId` in Mongo is an `Object
 | `files` | `get_file_bytes()` — **live `/render` path** via `services/certification_generator.py` | must read what the web app writes |
 | `job_statuses` | `/generate/`, worker | dormant in the demo (no RabbitMQ) |
 
-Design:
-- **same SQLite file** as the web app, mounted at `/data/app.db` in both containers, `PRAGMA journal_mode=WAL` + `PRAGMA busy_timeout=5000` (two processes, same host, one file — fine; never on NFS)
-- `motor`/`pymongo` → stdlib `sqlite3` wrapped in `asyncio.to_thread` (no new dependency)
-- `_as_object_id()` → identity (ids are already 24-hex TEXT)
-- `bulk_sync_redis_to_mongo()` deleted with the Redis code path, or renamed `bulk_sync_redis_to_sqlite` if kept
-- `requirements.txt`: drop `motor`, `pymongo`
-- `MONGODB_URI` → `SQLITE_PATH`
+Design — **implemented** (`core/storage.py`):
+- **same SQLite file** as the web app, mounted at `/data/app.db` in both containers, `PRAGMA journal_mode=WAL` (set by the app) + `PRAGMA busy_timeout=5000` (set by both), two processes on one host — fine; never on NFS
+- backend chosen by `SQLITE_PATH`: set → stdlib `sqlite3` (each call opened, committed and **closed** in `asyncio.to_thread`; no new dependency), empty → the old motor client, so the dev stack is untouched
+- `_as_object_id()` is only called in the Mongo branch; SQLite ids are already 24-hex TEXT (`{seconds:08x}{16 random hex}`, same shape as the app's `newId()`)
+- `files` rows are written with the camelCase column names from `001_files.sql` (`userId`, `originalName`, `presignedUrl`, …) with integer epoch-ms timestamps, and upserted on `json_extract(metadata,'$.job_id')` + `bucket` — the same key as the Mongo `{metadata.job_id, bucket}` upsert
+- `job_statuses` gets a real table (`011_job_statuses.sql`: `job_id` PK, `status`, `payload` JSON) instead of a schemaless collection; the JSON payload merges back into the status dict the API returns
+- `bulk_sync_redis_to_mongo()` renamed `bulk_sync_redis_to_db()` (`app.py` scheduler id updated; a back-compat alias remains); it now runs every 24 h over SQLite too, not only Mongo
+- `MONGODB_URI`/`MONGODB_DB_NAME` stay in `core/config.py` (dev stack) alongside `SQLITE_PATH`; `motor`/`pymongo` therefore stay in `requirements.txt`
 
-Do this in Phase 6 (alongside `File`), because `files` is the only table both services touch.
+Done alongside `File` (Phase 6), because `files` is the only table both services touch.
 
 ---
 
