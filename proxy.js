@@ -68,11 +68,12 @@ export const config = {
      * - _next/static (static files)
      * - _next/image (image optimization files)
      * - favicon.ico (favicon file)
-     * - fav-icon.png, logo.png (brand assets — favicon and email logos are
-     *   fetched without a session, e.g. from mail clients)
+     * - fav-icon.png, logo.png, mehyad-logo.png (brand assets — favicon,
+     *   email logos and the institutional footer logo are fetched without a
+     *   session, e.g. from mail clients and the public verify page)
      * - pdf.worker.min.mjs (pdf.js worker, fetched without auth context)
      * - login, forgot-password (public auth pages)
      */
-    "/((?!api|_next/static|_next/image|favicon.ico|fav-icon.png|logo.png|pdf.worker.min.mjs|authentication/login|authentication/forgot-password|verify).*)",
+    "/((?!api|_next/static|_next/image|favicon.ico|fav-icon.png|mehyad-logo.png|logo.png|pdf.worker.min.mjs|authentication/login|authentication/forgot-password|verify).*)",
   ],
 };

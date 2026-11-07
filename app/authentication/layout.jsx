@@ -1,7 +1,7 @@
 "use client"
 
 import Image from "next/image";
-import universityLogo from '@/public/universityLogo.jpg';
+import mehyadLogo from '@/public/mehyad-logo.png';
 import { motion } from "motion/react"
 
 export default function AuthenticationLayout({ children }) {
@@ -29,8 +29,8 @@ export default function AuthenticationLayout({ children }) {
             animate={{ opacity: 1, x: 0 }}
             transition={{ duration: 0.5 }}  
             className="text-[0.65rem] text-foreground grid gap-1 w-fit">
-              <p className="">مجتمع آموزش عالی لارستان</p>
-              <p>Larestan Higher Education Complex</p>
+              <p className="">آکادمی مهیاد</p>
+              <p>Mehyad Academy</p>
             </motion.div>
             <motion.div
             initial={{ opacity: 0}}
@@ -38,10 +38,10 @@ export default function AuthenticationLayout({ children }) {
             transition={{ duration: 0.5 }}  
             >
             <Image 
-              src={universityLogo} 
+              src={mehyadLogo} 
               width={35} 
               height={50} 
-              alt="لوگوی دانشگاه"
+              alt="لوگوی آکادمی مهیاد"
               className="object-contain opacity-80 "
               priority={false}
             />

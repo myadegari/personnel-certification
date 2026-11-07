@@ -1,6 +1,6 @@
 /* FILE: app/verify/layout.js */
 import Image from "next/image";
-import universityLogo from '@/public/universityLogo.jpg';
+import mehyadLogo from '@/public/mehyad-logo.png';
 
 // Shared on every certificate link, so the share preview should say what the
 // page is even before the id-specific metadata resolves.
@@ -22,14 +22,14 @@ export default function VerifyLayout({ children }) {
         <div className="container mx-auto px-4 text-center">
           <div className="flex flex-row-reverse gap-2 justify-center items-center">
             <div className="text-xs text-muted-foreground grid gap-1 w-fit">
-              <p className="font-bold">مجتمع آموزش عالی لارستان</p>
-              <p>Larestan Higher Education Complex</p>
+              <p className="font-bold">آکادمی مهیاد</p>
+              <p>Mehyad Academy</p>
             </div>
             <Image
-              src={universityLogo}
+              src={mehyadLogo}
               width={55}
               height={50}
-              alt="لوگوی مجتمع آموزش عالی لارستان"
+              alt="لوگوی آکادمی مهیاد"
               className="object-contain opacity-80"
               priority={false}
             />

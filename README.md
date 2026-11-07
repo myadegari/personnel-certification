@@ -1,6 +1,6 @@
 # سامانه گواهی کارمندان — Personnel Certification System
 
-Internal portal for the Larestan Higher Education Complex: admin-provisioned employee
+Internal portal for Mehyad Academy: admin-provisioned employee
 accounts, course enrollment, admin approval workflow, PDF certificate generation via a
 FastAPI microservice, and public certificate verification.
 

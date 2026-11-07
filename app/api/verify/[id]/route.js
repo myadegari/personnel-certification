@@ -10,9 +10,10 @@ import { rateLimit } from '@/lib/rateLimit';
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-// Per-IP cap on on-demand renders. Each cache miss boots LibreOffice, so the
-// demo deployment lowers this (VERIFY_RATE_LIMIT=10) to keep a single-CPU box
-// from being stampeded; default stays at 30/min.
+// Per-IP cap on on-demand renders. Each cache miss runs a full template
+// render in the certificate service, so the demo deployment lowers this
+// (VERIFY_RATE_LIMIT=10) to keep a single-CPU box from being stampeded;
+// default stays at 30/min.
 const VERIFY_RATE_LIMIT =
   Math.max(1, parseInt(process.env.VERIFY_RATE_LIMIT || "30", 10) || 30);
 

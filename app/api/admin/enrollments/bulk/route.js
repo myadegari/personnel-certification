@@ -5,6 +5,7 @@ import { usersRepository } from "@/lib/db/repositories/users";
 import { coursesRepository } from "@/lib/db/repositories/courses";
 import { hydrateDeputies, hydrateUsers } from "@/lib/db/hydrate";
 import { processCertificateGeneration } from "@/lib/certificateService";
+import { RENDER_USER_FIELDS } from "@/lib/certificateRenderData";
 import { requireAdmin } from "@/lib/authGuard";
 import { recordAuditEvent, AUDIT_ACTIONS, AUDIT_RESOURCE_TYPES } from "@/lib/audit";
 
@@ -76,7 +77,7 @@ export async function POST(request) {
         if (course) {
           // populate() cannot cross stores; resolve the joins here instead.
           await hydrateUsers(course, ["signatory", "signatory2"], {
-            fields: ["firstName", "lastName", "deputy"],
+            fields: RENDER_USER_FIELDS,
           });
           await hydrateDeputies(course, ["deputy", "signatory.deputy", "signatory2.deputy"]);
         }

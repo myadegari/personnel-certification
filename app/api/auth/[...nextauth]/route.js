@@ -167,12 +167,17 @@ export const authOptions = {
       }
       // Live-clear the forced-change flag once the user has set a new password,
       // without requiring a re-login. Only pays a DB read while still flagged.
+      // Guarded so a DB hiccup never breaks the whole session response.
       if (token.mustChangePassword) {
-        await dbConnect();
-        const fresh = await (await usersRepository()).findById(token.id, {
-          select: "mustChangePassword",
-        });
-        token.mustChangePassword = !!fresh?.mustChangePassword;
+        try {
+          await dbConnect();
+          const fresh = await (await usersRepository()).findById(token.id, {
+            select: "mustChangePassword",
+          });
+          token.mustChangePassword = !!fresh?.mustChangePassword;
+        } catch {
+          // Leave the flag as-is; the client can retry once the DB recovers.
+        }
       }
       return token;
     },
