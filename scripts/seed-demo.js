@@ -10,8 +10,8 @@
 //   - enrollments in every state: pending, approved, rejected, issued
 //   - 17 issued enrollment certificates + 6 guest certificates, all reachable
 //     on the public /verify/<id> surface (their QR codes point there) — every
-//     one of them is a single-signature certificate with no stamp, signed
-//     with the one demo signature image
+//     one of them is a single-signature certificate carrying the academy seal
+//     and the one demo signature image
 //   - signature/stamp images uploaded to object storage — the real render
 //     inputs the PDF pipeline reads back
 //   - audit-log history for the audit viewer
@@ -142,8 +142,8 @@ const USERS = [
 // when the weekly reset runs: concluded courses AND open enrollments always
 // exist.
 //
-// No course sets secondSignatory or unitStamp, so every seeded certificate
-// renders from the single-signature template with no stamp.
+// No course sets secondSignatory, so every seeded certificate renders from the
+// single-signature template; all of them carry the shared academy seal.
 const COURSES = [
   { code: "48213", name: "آموزش ایمنی و بهداشت حرفه‌ای", daysAgo: 64, hours: 16, deputy: 0, visibility: "PUBLIC" },
   { code: "51907", name: "مدیریت منابع انسانی", daysAgo: 45, hours: 24, deputy: 1, visibility: "PUBLIC" },
@@ -350,21 +350,16 @@ async function main() {
     owner.signatureImage = file._id;
   }
 
-  // --- Stamps (one per teaching deputy, cycle the two generated seals) ----
-  // Uploaded to the media library so the asset feature is demonstrable, but
-  // NOT attached to any course: demo certificates are stamp-free.
-  const stamps = {};
-  for (const deputyIndex of [0, 1, 2]) {
-    const assetFile = deputyIndex % 2 === 0 ? "stamp-01.png" : "stamp-02.png";
-    const file = await registerAsset({
-      assetFile,
-      bucket: "stamp",
-      objectName: `demo/stamp-deputy-${deputies[deputyIndex].number}.png`,
-      userId: byNumber["1000"]._id,
-      title: `مهر ${DEPUTIES[deputyIndex].name}`,
-    });
-    stamps[deputyIndex] = file;
-  }
+  // --- Academy seal (the stamp every demo certificate carries) -----------
+  // Uploaded to the media library and attached to every course below, so the
+  // generated PDFs render the academy's real seal in {{image:photo}}.
+  const sealStamp = await registerAsset({
+    assetFile: "stamp-seal.png",
+    bucket: "stamp",
+    objectName: "demo/certification-seal.png",
+    userId: byNumber["1000"]._id,
+    title: "مهر آکادمی مهیاد",
+  });
 
   // --- Courses ------------------------------------------------------------
   const primarySignatory = byNumber["3001"];
@@ -385,7 +380,9 @@ async function main() {
         deputy: deputy._id,
         visibility: c.visibility,
         signatory: primarySignatory._id,
-        // No signatory2 / unitStamp: single-signature, stamp-free demo course.
+        // No signatory2: single-signature template. unitStamp is the academy
+        // seal, so every issued certificate renders it.
+        unitStamp: sealStamp._id,
       };
     })
   );

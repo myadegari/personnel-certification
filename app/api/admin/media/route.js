@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { v4 as uuidv4 } from "uuid";
+import dbConnect from "@/lib/dbConnect";
 import { filesRepository } from "@/lib/db/repositories/files";
 import { requireStaffOrDeputyHead } from "@/lib/authGuard";
 import { ensureBucket, putBuffer, getPresignedUrl } from "@/lib/storage";
