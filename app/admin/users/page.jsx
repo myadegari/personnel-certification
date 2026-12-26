@@ -4,7 +4,6 @@ import { serverBaseUrl } from "@/lib/server-base-url";
 
 // Helper function to fetch data on the server
 const getBaseUrl = () => serverBaseUrl();
-const NEXTJS_APP_URL = process.env.NEXTAUTH_URL || "http://localhost:3000";
 async function getUsers(page = 1, limit = 10) {
   const cookie_h = await headers();
   const cookie = cookie_h.get('cookie')
