@@ -1,15 +1,9 @@
 import UserManagementClient from "@/components/admin/UserManagementClient";
 import { headers } from "next/headers";
+import { serverBaseUrl } from "@/lib/server-base-url";
 
 // Helper function to fetch data on the server
-const getBaseUrl = () => {
-  // If we are on the server, use the internal Docker URL
-  if (typeof window === 'undefined') {
-    return process.env.INTERNAL_API_URL || 'http://localhost:3000';
-  }
-  // If on client, use relative path or public URL
-  return ''; 
-};
+const getBaseUrl = () => serverBaseUrl();
 const NEXTJS_APP_URL = process.env.NEXTAUTH_URL || "http://localhost:3000";
 async function getUsers(page = 1, limit = 10) {
   const cookie_h = await headers();

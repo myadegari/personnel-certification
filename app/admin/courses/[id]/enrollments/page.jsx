@@ -5,13 +5,9 @@ import { redirect } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import PageHeader from "@/components/admin/ui/PageHeader";
 import { ArrowRight } from "reicon-react";
+import { serverBaseUrl } from "@/lib/server-base-url";
 
-const getBaseUrl = () => {
-  if (typeof window === 'undefined') {
-    return process.env.INTERNAL_API_URL || 'http://localhost:3000';
-  }
-  return '';
-};
+const getBaseUrl = () => serverBaseUrl();
 
 async function getEnrollmentData(courseId, page = 1) {
   const cookie = (await headers()).get("cookie");

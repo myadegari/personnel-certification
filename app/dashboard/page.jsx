@@ -10,6 +10,7 @@ import { coursesRepository } from "@/lib/db/repositories/courses";
 import { guestCertificatesRepository } from "@/lib/db/repositories/guest-certificates";
 import { headers } from "next/headers";
 import { ROLES } from "@/lib/roles";
+import { serverBaseUrl } from "@/lib/server-base-url";
 import DashboardClient from "@/components/dashboard/DashboardClient";
 
 // Totals for the dashboard stat cards.
@@ -52,7 +53,7 @@ async function getInitialCourses() {
   try {
     // Absolute URL: the Node server runtime cannot resolve the relative "/api"
     // baseURL used by the client-side axios instance.
-    const base = process.env.INTERNAL_API_URL || "http://localhost:3000";
+    const base = serverBaseUrl();
     const res = await fetch(`${base}/api/my-courses?page=1&limit=5`, {
       headers: { Cookie: cookie },
       cache: "no-store",
