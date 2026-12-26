@@ -4,6 +4,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "../../auth/[...nextauth]/route";
 import { filesRepository } from "@/lib/db/repositories/files";
 import { getPresignedUrl, getObjectBuffer } from '@/lib/storage';
+import { isStorageConfigured, localDemoAsset, readLocalDemoAsset } from '@/lib/demoAssets';
 import { isStaffRole } from '@/lib/roles';
 
 export async function GET(request, { params }) {
@@ -34,6 +35,34 @@ export async function GET(request, { params }) {
   // fetching the cross-origin presigned URL would need storage CORS and
   // would taint the canvas).
   const wantsRaw = new URL(request.url).searchParams.get("raw");
+
+  // Vercel demo (no object storage): the seeded signature/stamp images are
+  // served from public/demo-files/.
+  if (!isStorageConfigured()) {
+    const asset = localDemoAsset(fileRecord.objectName);
+    if (!asset) {
+      return NextResponse.json({ error: "File not available in the demo." }, { status: 404 });
+    }
+    if (wantsRaw) {
+      const buffer = readLocalDemoAsset(asset);
+      if (!buffer) {
+        return NextResponse.json({ error: "File not available in the demo." }, { status: 404 });
+      }
+      return new NextResponse(buffer, {
+        status: 200,
+        headers: {
+          "Content-Type": asset.mimeType,
+          "Content-Disposition": `inline; filename="${asset.originalName}"`,
+          "Cache-Control": "public, max-age=300",
+        },
+      });
+    }
+    return NextResponse.json({
+      url: asset.url,
+      expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
+      isRegenerated: false,
+    });
+  }
   if (wantsRaw) {
     try {
       const buffer = await getObjectBuffer({

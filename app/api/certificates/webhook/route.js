@@ -5,6 +5,7 @@ import dbConnect from "@/lib/dbConnect";
 import { enrollmentsRepository } from "@/lib/db/repositories/enrollments";
 import { guestCertificatesRepository } from "@/lib/db/repositories/guest-certificates";
 import { recordAuditEvent, AUDIT_ACTIONS, AUDIT_RESOURCE_TYPES } from "@/lib/audit";
+import { certificateGenerationDisabled } from "@/lib/demoCertificates";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -48,6 +49,11 @@ function verifySignature(rawBody, signatureHeader, timestampHeader) {
 // reached a terminal state, so out-of-order retries can never downgrade a
 // finished certificate.
 export async function POST(request) {
+  // Vercel demo: no worker runs, so status webhooks are not accepted.
+  if (certificateGenerationDisabled()) {
+    return NextResponse.json({ error: "Certificate generation is disabled in the demo." }, { status: 410 });
+  }
+
   const rawBody = await request.text();
 
   const signature = request.headers.get("x-webhook-signature");

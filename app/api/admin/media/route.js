@@ -6,6 +6,7 @@ import { requireStaffOrDeputyHead } from "@/lib/authGuard";
 import { ensureBucket, putBuffer, getPresignedUrl } from "@/lib/storage";
 import { uploadValidatedFile } from "@/lib/uploadService";
 import { classifyKind, referencedFileIds, PROTECTED_BUCKETS } from "@/lib/media";
+import { isStorageConfigured, localDemoAsset } from "@/lib/demoAssets";
 import { recordAuditEvent, AUDIT_ACTIONS, AUDIT_RESOURCE_TYPES } from "@/lib/audit";
 import { escapeRegex } from "@/lib/utils";
 
@@ -48,14 +49,19 @@ export async function GET(request) {
     const items = await Promise.all(
       files.map(async (f) => {
         let url = null;
-        try {
-          url = await getPresignedUrl({
-            bucket: f.bucket,
-            objectName: f.objectName,
-            expiresInSeconds: 15 * 60,
-          });
-        } catch (err) {
-          console.error("Failed to sign media URL:", err);
+        if (!isStorageConfigured()) {
+          // Vercel demo: seeded assets are committed under public/demo-files/.
+          url = localDemoAsset(f.objectName)?.url ?? null;
+        } else {
+          try {
+            url = await getPresignedUrl({
+              bucket: f.bucket,
+              objectName: f.objectName,
+              expiresInSeconds: 15 * 60,
+            });
+          } catch (err) {
+            console.error("Failed to sign media URL:", err);
+          }
         }
         const protectedBucket = PROTECTED_BUCKETS.has(f.bucket);
         return {

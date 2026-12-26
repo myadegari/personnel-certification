@@ -74,6 +74,8 @@ export const config = {
      * - pdf.worker.min.mjs (pdf.js worker, fetched without auth context)
      * - login, forgot-password (public auth pages)
      */
-    "/((?!api|_next/static|_next/image|favicon.ico|fav-icon.png|mehyad-logo.png|logo.png|pdf.worker.min.mjs|authentication/login|authentication/forgot-password|verify).*)",
+    // - certificates (pre-generated demo PDFs) and demo-files (demo images)
+    //   are public static assets served without a session.
+    "/((?!api|_next/static|_next/image|favicon.ico|fav-icon.png|mehyad-logo.png|logo.png|pdf.worker.min.mjs|authentication/login|authentication/forgot-password|verify|certificates|demo-files).*)",
   ],
 };

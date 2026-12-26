@@ -7,6 +7,7 @@ import { hydrateDeputies, hydrateUsers } from "@/lib/db/hydrate";
 import { processCertificateGeneration } from "@/lib/certificateService";
 import { RENDER_USER_FIELDS } from "@/lib/certificateRenderData";
 import { requireAdmin } from "@/lib/authGuard";
+import { certificateGenerationDisabled, DEMO_GENERATION_DISABLED_MESSAGE } from "@/lib/demoCertificates";
 import { recordAuditEvent, AUDIT_ACTIONS, AUDIT_RESOURCE_TYPES } from "@/lib/audit";
 
 // POST /api/admin/enrollments/bulk
@@ -30,6 +31,11 @@ export async function POST(request) {
   }
   if (status !== "APPROVED" && status !== "REJECTED") {
     return NextResponse.json({ error: "وضعیت نامعتبر است." }, { status: 400 });
+  }
+
+  // Vercel demo: bulk approval generates certificates, so it is disabled.
+  if (status === "APPROVED" && certificateGenerationDisabled()) {
+    return NextResponse.json({ error: DEMO_GENERATION_DISABLED_MESSAGE }, { status: 403 });
   }
 
   await dbConnect();

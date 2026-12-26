@@ -9,6 +9,7 @@ import {
   issueForGuest,
 } from "@/lib/certificateIssuance";
 import { recordAuditEvent, AUDIT_ACTIONS, AUDIT_RESOURCE_TYPES } from "@/lib/audit";
+import { certificateGenerationDisabled, DEMO_GENERATION_DISABLED_MESSAGE } from "@/lib/demoCertificates";
 
 const MAX_ROWS = 500;
 
@@ -20,6 +21,11 @@ const MAX_ROWS = 500;
 export async function POST(request) {
   const { session, error } = await requireVerified();
   if (error) return error;
+
+  // Vercel demo: certificate generation is disabled.
+  if (certificateGenerationDisabled()) {
+    return NextResponse.json({ error: DEMO_GENERATION_DISABLED_MESSAGE }, { status: 403 });
+  }
 
   let formData;
   try {
