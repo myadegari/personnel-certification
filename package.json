@@ -3,8 +3,8 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "bun scripts/copy-pdf-worker.mjs && next dev",
-    "dev:host": "bun scripts/copy-pdf-worker.mjs && next dev -H 0.0.0.0",
+    "dev": "bun scripts/copy-pdf-worker.mjs && bun scripts/ensure-local-demo.js && next dev",
+    "dev:host": "bun scripts/copy-pdf-worker.mjs && bun scripts/ensure-local-demo.js && next dev -H 0.0.0.0",
     "build": "bun scripts/copy-pdf-worker.mjs && next build",
     "start": "bun run seed:superadmin; next start",
     "lint": "eslint",
@@ -22,8 +22,6 @@
     "cleanup:profile-images": "bun scripts/cleanup-profile-images.js"
   },
   "dependencies": {
-    "@aws-sdk/client-s3": "^3.928.0",
-    "@aws-sdk/s3-request-presigner": "^3.928.0",
     "@base-ui/react": "^1.7.0",
     "@daypicker/persian": "^10.0.1",
     "@libsql/client": "^0.18.0",

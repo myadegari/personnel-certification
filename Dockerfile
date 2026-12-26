@@ -43,7 +43,6 @@ COPY --from=builder --chown=bun:bun /app/node_modules/nodemailer ./node_modules/
 COPY --from=builder --chown=bun:bun /app/node_modules/react-date-object ./node_modules/react-date-object
 COPY --from=builder --chown=bun:bun /app/node_modules/react-multi-date-picker ./node_modules/react-multi-date-picker
 COPY --from=builder --chown=bun:bun /app/node_modules/react-element-popper ./node_modules/react-element-popper
-COPY --from=builder --chown=bun:bun /app/node_modules/@aws-sdk/s3-request-presigner ./node_modules/@aws-sdk/s3-request-presigner
 COPY --from=builder --chown=bun:bun /app/jsconfig.json ./jsconfig.json
 COPY --from=builder --chown=bun:bun /app/scripts ./scripts
 COPY --from=builder --chown=bun:bun /app/lib ./lib

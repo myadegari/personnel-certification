@@ -1,24 +1,24 @@
 # Vercel demo (`vercel-demo` branch)
 
-This branch runs the public demo on Vercel with Turso (serverless SQLite).
-Certificate generation is switched off: the 23 demo certificates are
-pre-rendered PDFs committed in `public/certificates/`, and the seeded
-signature/stamp images are committed in `public/demo-files/`.
+This branch is a pure Next.js showcase demo. It needs no MongoDB, no Alarik
+object storage and no FastAPI certificate service. It runs alone locally with
+a SQLite file, and on Vercel with Turso (serverless SQLite).
 
 ## What is different from `demo`
 
 | Area | `demo` | `vercel-demo` |
 |---|---|---|
-| Database | SQLite file (`SQLITE_PATH`) via bun:sqlite | Turso / libSQL (`TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`) via `@libsql/client` |
-| Certificate PDFs | Rendered on demand by the FastAPI service | Pre-generated in `public/certificates/<certificationId>.pdf` |
-| Issuance | Enabled | Disabled (approval / deputy issue / bulk-issue / webhook return 403/410) |
-| Demo images | Alarik object storage | `public/demo-files/` fallback when `STORAGE_*` is not set |
-| Seed | `bun run seed:demo` (generates certificates) | `bun run seed:vercel-demo` (loads the matching snapshot) |
+| Database | SQLite file (`SQLITE_PATH`) via bun:sqlite | Local SQLite file, or Turso / libSQL (`TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`) via `@libsql/client` |
+| Certificate PDFs | Rendered on demand by the FastAPI service | Pre-rendered in `public/certificates/<certificationId>.pdf` |
+| Issuance | Enabled | Always disabled (approval / deputy issue / bulk-issue / webhook return an error) |
+| Demo images | Alarik object storage | Committed in `public/demo-files/` |
+| New uploads | Alarik object storage | Local filesystem (`lib/storage.js`), served by `/api/storage/...` |
+| Seed | `bun run seed:demo` | `bun run seed:vercel-demo` (or automatic on `bun run dev`) |
 
-The local SQLite path still works when `TURSO_DATABASE_URL` is not set, so
-`bun test lib` and `next dev` work as before.
+Locally, `bun run dev` creates `.data/app.db` and loads the demo snapshot if the
+database has no users. `bun test lib` and `next build` still work as before.
 
-## Setup steps
+## Setup steps for Vercel
 
 1. In the Vercel project, open **Storage** → **Create Database** → **Turso**
    (Serverless SQLite) and connect it to the project. Vercel adds
@@ -45,18 +45,15 @@ The local SQLite path still works when `TURSO_DATABASE_URL` is not set, so
 
 Every demo account signs in with the password `Demo@1234`.
 
-## Certificate generation
+## Notes
 
-Generation is disabled by default on this branch
-(`DEMO_DISABLE_CERTIFICATE_GENERATION !== "0"`):
-
-- Approving an enrollment, bulk approval, single issue, bulk issue and the
-  webhook return a clear error instead of generating a certificate.
-- `GET /api/verify/[id]` checks that the certificate exists and redirects to
-  its static PDF (`/certificates/<id>.pdf`).
-- To re-enable the real pipeline, set `DEMO_DISABLE_CERTIFICATE_GENERATION=0`
-  and provide `MICROSERVICE_URL` / object storage.
-
-To regenerate the PDFs after changing demo data, run the normal stack from the
-`demo` branch, render each `/api/verify/<id>` and copy the files into
-`public/certificates/`, then refresh `scripts/vercel-demo-data/seed.json`.
+- Certificate generation is always off on this branch. `GET /api/verify/[id]`
+  checks that the certificate exists and redirects to its static PDF
+  (`/certificates/<id>.pdf`).
+- On Vercel, new uploads (signatures, stamps, media) are written to the
+  instance temp folder (`/tmp`), so they last only for the life of that
+  serverless instance. The seeded demo images always load from
+  `public/demo-files/`.
+- To regenerate the PDFs after changing demo data, render `/api/verify/<id>`
+  with the full stack from the `demo` branch, copy the files into
+  `public/certificates/`, and refresh `scripts/vercel-demo-data/seed.json`.
