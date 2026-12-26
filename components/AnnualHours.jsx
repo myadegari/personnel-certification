@@ -9,17 +9,11 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toShamsi, fromShamsi } from "@/lib/persian-date";
 
-const getBaseUrl = () => {
-  if (typeof window === "undefined") {
-    return process.env.INTERNAL_API_URL || "http://localhost:3000";
-  }
-  return "";
-};
-
+// Runs in the browser only (called from an effect), so a relative URL is right.
 async function getAnnualHours(startTimestamp, endTimestamp) {
   try {
     const response = await fetch(
-      `${getBaseUrl()}/api/dashboard/stats?startTimestamp=${startTimestamp}&endTimestamp=${endTimestamp}`
+      `/api/dashboard/stats?startTimestamp=${startTimestamp}&endTimestamp=${endTimestamp}`
     );
     if (!response.ok) return null;
     return await response.json();
