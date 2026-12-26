@@ -13,8 +13,8 @@ CREATE TABLE IF NOT EXISTS "deputies" (
   "updatedAt" INTEGER
 );
 
--- Mongo's unique index on `number` is not sparse, but the field is always
--- assigned in practice; the partial index keeps room for a legacy row without
+-- The unique index on `number` is not sparse, but the field is always
+-- assigned in practice; the partial index keeps room for a row without
 -- a number instead of failing the migration on it.
 CREATE UNIQUE INDEX IF NOT EXISTS "deputies_number"
   ON "deputies" ("number")

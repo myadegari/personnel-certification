@@ -54,8 +54,8 @@ const fileSchema = new mongoose.Schema(
       type: Date,
       default: Date.now,
     },
-    // Arbitrary storage metadata (e.g. { job_id, type } for generated
-    // certificates) - queried by the public /api/verify/[id] endpoint.
+    // Arbitrary storage metadata (e.g. { job_id, type }) - queried by the
+    // public /api/verify/[id] endpoint.
     metadata: {
       type: mongoose.Schema.Types.Mixed,
       default: {},
@@ -64,11 +64,8 @@ const fileSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-// Hot lookups: the public verify endpoint and the SSE status poll resolve
-// certificates by the worker-written job id; the admin media list pages by
-// bucket/date; upload dedupe checks objectName.
-// NOTE: the unique job_id index requires certificate File records to be
-// deduped first (scripts/dedupe-certificate-files.js).
+// Hot lookups: the verify endpoint resolves certificates by job id; the admin
+// media list pages by bucket/date; uploads look up by objectName.
 fileSchema.index({ "metadata.job_id": 1, bucket: 1 }, { unique: true });
 fileSchema.index({ bucket: 1, createdAt: -1 });
 fileSchema.index({ objectName: 1 });

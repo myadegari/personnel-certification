@@ -91,8 +91,7 @@ export async function GET() {
       userRepository.find(
         {},
         {
-          // `_id` tiebreaker: seeded users share a timestamp, and Mongo and
-          // SQLite otherwise return ties in different orders (snapshot flap).
+          // `_id` tiebreaker keeps ties deterministic.
           sort: { createdAt: -1, _id: 1 },
           limit: 4,
           select: "firstName lastName role createdAt",

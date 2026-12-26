@@ -1,15 +1,11 @@
--- Uploaded files (models/File.js): signatures, stamps, media and the render
--- snapshots the Python service reads from the same database.
+-- Uploaded files (models/File.js): signatures, stamps and media.
 --
 -- `metadata` is Mixed and is queried by nested path (`metadata.job_id`), so it
 -- stays JSON text and the repository compiles those filters to json_extract.
 --
--- Deviation from Mongo, deliberate: models/File.js declares a UNIQUE index on
--- (metadata.job_id, bucket). SQLite can express that as an expression index,
--- but a violation would then report an index name instead of columns, and the
--- error adapter (which synthesizes mongoose's `keyValue`) needs the columns.
--- The constraint is therefore not enforced here; scripts/dedupe-certificate-files.js
--- is the repair path, and Mongo still enforces it for the rows it holds.
+-- The unique index on (metadata.job_id, bucket) is not enforced here: a
+-- violation would report an index name instead of columns, and the error
+-- adapter needs the columns.
 CREATE TABLE IF NOT EXISTS "files" (
   "id" TEXT PRIMARY KEY NOT NULL,
   "userId" TEXT NOT NULL,

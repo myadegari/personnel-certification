@@ -37,8 +37,7 @@ export async function GET(request, { params }) {
       return NextResponse.json({ error: 'Course not found' }, { status: 404 });
     }
 
-    // Hydrated in-app so users/deputies in SQLite work while the course is in
-    // Mongo (and after the course itself moves too).
+    // Hydrated in-app with batched repository lookups.
     await hydrateUsers(course, ['signatory', 'signatory2'], {
       fields: ['firstName', 'lastName', 'deputy'],
     });

@@ -1,8 +1,7 @@
 -- Audit trail (models/AuditLog.js). Append-only, newest-first reads.
 --
--- Mongo expires entries after 90 days with a TTL index; SQLite has no TTL, so
--- the same window is applied by a retention delete (scripts/, Phase 12) using
--- the createdAt index below.
+-- Entries older than 90 days are removed by a retention delete using the
+-- createdAt index below.
 CREATE TABLE IF NOT EXISTS "auditlogs" (
   "id" TEXT PRIMARY KEY NOT NULL,
   "actorId" TEXT,

@@ -11,9 +11,8 @@ function required(name) {
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-// Works on either backend: the repository resolves Mongo or SQLite, and the
-// retries cover a database that is still starting (the demo's SQLite file needs
-// no waiting, but a Mongo deployment did).
+// Opens the SQLite database through the repository; retries cover a file that
+// is still being created on first boot.
 async function readyRepository({ attempts = 10, delayMs = 3000 } = {}) {
   let lastError;
   for (let attempt = 1; attempt <= attempts; attempt += 1) {

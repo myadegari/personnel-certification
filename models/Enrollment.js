@@ -21,8 +21,8 @@ const EnrollmentSchema = new mongoose.Schema(
     certificateUrl: { type: String },
     issuedAt: { type: String },
     jobId: { type: String },
-    // Certificate generation lifecycle, mirrored from the worker's status
-    // webhook (with a MongoDB job_statuses fallback). Drives the SSE stream.
+    // Certificate lifecycle status. The demo serves pre-rendered certificates
+    // and keeps the seeded statuses intact.
     certificateStatus: {
       type: String,
       enum: ["pending", "processing", "completed", "failed"],

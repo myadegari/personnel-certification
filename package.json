@@ -12,14 +12,7 @@
     "test:vitest": "vitest run",
     "test:watch": "vitest",
     "seed:superadmin": "bun scripts/seed-superadmin.js",
-    "seed:demo": "bun scripts/seed-demo.js",
-    "seed:vercel-demo": "bun scripts/import-vercel-demo.js",
-    "fixture:dump": "bun scripts/fixture-dump.js",
-    "migrate:model": "bun scripts/migrate-model.js",
-    "dashboard:snapshot": "bun scripts/dashboard-snapshot.js",
-    "cert:cleanup": "bun scripts/remove-generated-certificates.js",
-    "assign:course-codes": "bun scripts/assign-course-codes.js",
-    "cleanup:profile-images": "bun scripts/cleanup-profile-images.js"
+    "seed:vercel-demo": "bun scripts/import-vercel-demo.js"
   },
   "dependencies": {
     "@base-ui/react": "^1.7.0",

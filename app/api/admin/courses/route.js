@@ -16,8 +16,7 @@ export async function GET() {
       await coursesRepository()
     ).find({}, { sort: { createdAt: -1 } });
 
-    // Both joins are hydrated in-app instead of with populate(): users and
-    // deputies may live in SQLite while these courses are still in Mongo.
+    // Both joins are hydrated in-app with batched repository lookups.
     await hydrateUsers(courses, ["signatory", "signatory2"], {
       fields: ["firstName", "lastName", "deputy"],
     });

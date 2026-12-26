@@ -1,15 +1,15 @@
 # سامانه گواهی کارمندان — Personnel Certification System (standalone demo)
 
 A pure Next.js showcase demo of the Mehyad Academy personnel certification
-portal. It runs alone: no MongoDB, no Alarik object storage, no FastAPI
-certificate service.
+portal. Everything needed to run it is inside this Next.js project.
 
 - Next.js 16 (App Router) + React 19
 - NextAuth v4 (credentials provider, JWT sessions)
 - Database: local SQLite file (dev) or Turso / libSQL (Vercel)
 - Certificate PDFs: 23 pre-rendered files in `public/certificates/`
 - Demo images (signatures + seal): `public/demo-files/`
-- Uploads: local filesystem via `lib/storage.js` (`.data/uploads` locally)
+- Uploads: local filesystem via `lib/storage.js` (`.data/uploads` locally),
+  served through `/api/storage/[bucket]/[objectName]`
 
 ## Run locally
 
@@ -27,14 +27,14 @@ Every demo account signs in with password `Demo@1234`; admin personnel number
 is `1001` (set `NEXT_PUBLIC_DEMO_MODE=true` to show the accounts card on the
 login page).
 
-## What is switched off in this demo
+## Demo behaviour
 
-- **Certificate generation** is always disabled. Approving an enrollment,
-  issuing a certificate, bulk issue and the webhook return a clear error.
+- **Certificate issuance is off.** Approving an enrollment, issuing a
+  certificate, bulk issue and the webhook return a clear error.
   `/api/verify/<id>` checks the database and redirects to the static PDF
   `/certificates/<id>.pdf`.
-- **No external services.** Seeded images are served from `public/demo-files/`
-  through `/api/file/<id>`. New uploads are saved to disk and streamed through
+- **Seeded images** are served from `public/demo-files/` through
+  `/api/file/<id>`. New uploads are saved to disk and streamed through
   `/api/storage/<bucket>/<objectName>`.
 
 ## Scripts

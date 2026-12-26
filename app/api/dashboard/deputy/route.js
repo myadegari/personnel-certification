@@ -27,7 +27,7 @@ export async function GET() {
     await dbConnect();
 
     const user = await (await usersRepository()).findById(session.user.id);
-    // Hydrated in-app: deputies may live in SQLite while users are in Mongo.
+    // Hydrated in-app with a batched repository lookup.
     await hydrateDeputies(user, ["headedDeputy"]);
 
     if (!user?.headedDeputy) {

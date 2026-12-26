@@ -3,7 +3,7 @@
 // so production builds (default false) tree-shake this card away entirely.
 const DEMO_MODE = process.env.NEXT_PUBLIC_DEMO_MODE === 'true';
 
-// Shared password for every seeded demo account (scripts/seed-demo.js).
+// Shared password for every seeded demo account (scripts/vercel-demo-data/seed.json).
 const DEMO_PASSWORD = 'Demo@1234';
 
 const ACCOUNTS = [

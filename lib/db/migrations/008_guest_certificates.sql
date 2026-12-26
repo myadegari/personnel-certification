@@ -4,10 +4,8 @@
 -- /verify/<id> resolves it with no special-casing — which is also why ids must
 -- keep the ObjectId shape (see lib/db/ids.js).
 --
--- `certificateNumber` is unique but only set after the microservice returns it,
--- so its index is partial: the exact equivalent of mongoose's `sparse: true`,
--- with the same "missing, not null" semantics the parity tests caught on
--- IndicatorUsage.
+-- `certificateNumber` is unique but only set after issuance, so its index is
+-- partial (rows without a number are allowed).
 CREATE TABLE IF NOT EXISTS "guestcertificates" (
   "id" TEXT PRIMARY KEY NOT NULL,
   "certificateNumber" TEXT,

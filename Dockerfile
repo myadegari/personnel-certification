@@ -30,9 +30,9 @@ COPY --from=builder --chown=bun:bun /app/public ./public
 # Seed/bun scripts import lib/ modules that use the "@/" alias; jsconfig.json
 # is what makes those paths resolve outside the Next.js compiler.
 COPY --from=builder --chown=bun:bun /app/package.json ./package.json
-# Scripts reuse lib/ modules (seed-demo, imports) whose imports are bundled
-# into route chunks at runtime, so the standalone trace leaves these packages
-# out. They are copied explicitly so `bun run seed:demo` works in the image.
+# Scripts reuse lib/ modules (seed:superadmin, seed:vercel-demo) whose imports
+# are bundled into route chunks at runtime, so the standalone trace leaves
+# these packages out. They are copied explicitly so the scripts work in the image.
 COPY --from=builder --chown=bun:bun /app/node_modules/next ./node_modules/next
 COPY --from=builder --chown=bun:bun /app/node_modules/exceljs ./node_modules/exceljs
 COPY --from=builder --chown=bun:bun /app/node_modules/date-fns ./node_modules/date-fns
